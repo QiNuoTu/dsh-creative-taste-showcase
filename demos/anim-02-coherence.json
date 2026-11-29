@@ -1,0 +1,35 @@
+{
+  "frames": 8,
+  "duration_ms": 110,
+  "palette_colors": 16,
+  "max_step_px": 1,
+  "loop_step_px": 1,
+  "ordinary_step_range": [
+    1,
+    1
+  ],
+  "core_static": true,
+  "volume_drift_pct": 0.0,
+  "keyframe_table": {
+    "SWING": [
+      0,
+      1,
+      2,
+      1,
+      0,
+      -1,
+      -2,
+      -1
+    ],
+    "BOB": [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      -1,
+      -1
+    ]
+  }
+}

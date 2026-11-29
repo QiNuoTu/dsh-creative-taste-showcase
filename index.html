@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creative Taste Suite · 展示与试玩</title>
+<style>
+  :root{--ink:#1A1A22;--shadow:#252B3B;--mossD:#3D5A4C;--moss:#5C8064;--mossL:#8FB083;--grey:#777581;--leaf:#C7D6A0;--gold:#E8B84B;--dam:#C0503C}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--leaf);font:14px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .wrap{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+  header{display:flex;gap:20px;align-items:center;margin-bottom:28px}
+  img.icon{width:96px;height:96px;image-rendering:pixelated;border:2px solid var(--moss);background:var(--shadow)}
+  h1{margin:0;color:var(--gold);letter-spacing:2px;font-size:26px}
+  .sub{color:var(--grey);font-size:12px;letter-spacing:1px}
+  .panel{background:var(--shadow);border:2px solid var(--moss);padding:20px;margin:18px 0}
+  .play{display:inline-block;background:var(--gold);color:var(--ink);border:2px solid var(--wood,#9A7048);padding:12px 22px;font-weight:bold;text-decoration:none;letter-spacing:2px}
+  .play:hover{background:#F2CE6A}
+  a{color:var(--mossL)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .card{background:var(--shadow);border:2px solid var(--grey);padding:14px}
+  .card b{color:var(--gold)}
+  figure{margin:0}
+  figure img{width:100%;image-rendering:pixelated;border:2px solid var(--mossD)}
+  figcaption{color:var(--grey);font-size:11px;margin-top:6px}
+  footer{color:var(--grey);font-size:11px;text-align:center;margin-top:36px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="icon" src="icon.png" alt="项目图标">
+    <div>
+      <h1>CREATIVE TASTE SUITE</h1>
+      <div class="sub">六个审美技能 · 十二个像素展示 · 一个真实游戏</div>
+    </div>
+  </header>
+
+  <div class="panel">
+    <h2>PLAY · 雾灯守卫 Lantern Survivor</h2>
+    <p>320×180 逻辑像素，整数 nearest，固定 seed 音频；自动挥灯，在四季夜里活到黎明。</p>
+    <a class="play" href="game/lantern-warden.html">▶ 开始守夜</a>
+  </div>
+
+  <div class="panel">
+    <h2>SHOWCASES · 十二个展示</h2>
+    <div class="grid">
+      <div class="card"><b>游戏开发审美</b><br><a href="demos/gdd-01-hud-320x180.png">HUD 可读性</a> · <a href="demos/gdd-02-ART_BIBLE.md">ART_BIBLE</a></div>
+      <div class="card"><b>自绘像素画</b><br><a href="demos/pixel-01-golden-sprite-4x.png">黄金精灵</a> · <a href="demos/pixel-02-tile-seam-check.png">接缝检查</a></div>
+      <div class="card"><b>像素人物</b><br><a href="demos/char-01-lineup-4x.png">四人造型表</a> · <a href="demos/char-02-silhouette-1bit.png">1bit 剪影</a></div>
+      <div class="card"><b>像素帧动画</b><br><a href="demos/anim-01-spritesheet-8frames.png">8 帧精灵表</a> · <a href="demos/anim-02-loop.gif">循环 GIF</a></div>
+      <div class="card"><b>RPG 像素素材</b><br><a href="demos/rpg-01-tileset-6x6.png">瓦片集</a> · <a href="demos/rpg-02-icon-sheet-8x4.png">图标集</a></div>
+      <div class="card"><b>程序生成音频</b><br><a href="demos/audio-01-AUDIO_BIBLE.md">AUDIO_BIBLE</a> · <a href="demos/audio-02-golden-tone.wav">黄金音色</a></div>
+      <div class="card"><b>苹果像素画练习</b><br><a href="extras/apple-pixel-art/scene-all.png">组合场景</a> · <a href="extras/apple-pixel-art/apple.preview.png">Apple</a></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>SCREENSHOTS · 实机画面</h2>
+    <div class="grid">
+      <figure><img src="screenshots/02-gameplay.png" alt="实机战斗"><figcaption>实机战斗</figcaption></figure>
+      <figure><img src="screenshots/01-title.png" alt="标题界面"><figcaption>标题界面</figcaption></figure>
+      <figure><img src="screenshots/03-aesthetic-lab.png" alt="审美实验室"><figcaption>审美实验室</figcaption></figure>
+    </div>
+  </div>
+
+  <footer>MIT · 逐像素绘制 · GitHub Pages ready</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,91 @@
+/** Shared component metadata. Plain data: safe to read from Host and Client halves. */
+export const PACKAGE_NAME = "@local/dsh-creative-taste-suite";
+
+export const COMPONENTS = [
+  {
+    id: "creative-game-dev-taste",
+    subpath: "game-dev-taste",
+    skill: "game-dev-taste",
+    title: "游戏开发审美",
+    description: "风格家族、Art Bible、黄金样本、HUD 与打击感。",
+    fields: [
+      { key: "styleFamily", type: "string", default: "", label: "强制风格家族" },
+      { key: "paletteLimit", type: "number", default: 16, label: "色板上限（色）" },
+      { key: "goldenSample", type: "string", default: "assets/golden-sample.png", label: "黄金样本路径" },
+      { key: "extraRules", type: "string", default: "", label: "追加规则（逐行，最高优先级）" },
+    ],
+  },
+  {
+    id: "creative-pixel-art-taste",
+    subpath: "pixel-art-taste",
+    skill: "pixel-art-taste",
+    title: "自绘像素画审美",
+    description: "网格纪律、有限色板、ramp、索引 PNG 导出。",
+    fields: [
+      { key: "styleFamily", type: "string", default: "", label: "强制像素家族" },
+      { key: "paletteLimit", type: "number", default: 8, label: "有限色板上限（色）" },
+      { key: "gridSize", type: "number", default: 32, label: "基准网格（px）" },
+      { key: "zoomLevels", type: "string", default: "1,2,4", label: "允许的整数放大倍率" },
+      { key: "extraRules", type: "string", default: "", label: "追加规则（逐行，最高优先级）" },
+    ],
+  },
+  {
+    id: "creative-pixel-character-aesthetics",
+    subpath: "pixel-character-aesthetics",
+    skill: "pixel-character-aesthetics",
+    title: "像素人物造型",
+    description: "剪影、头身比、10 项角色造型指标。",
+    fields: [
+      { key: "canvasWidth", type: "number", default: 48, label: "画布宽（px）" },
+      { key: "canvasHeight", type: "number", default: 64, label: "画布高（px）" },
+      { key: "headBodyRatio", type: "number", default: 4.7, label: "头身比" },
+      { key: "accentBudgetPct", type: "number", default: 5, label: "点睛色占比上限（%）" },
+      { key: "extraRules", type: "string", default: "", label: "追加规则（逐行，最高优先级）" },
+    ],
+  },
+  {
+    id: "creative-pixel-frame-animation",
+    subpath: "pixel-frame-animation",
+    skill: "pixel-frame-animation",
+    title: "像素帧动画",
+    description: "帧间连贯、循环闭合、五项量化指标。",
+    fields: [
+      { key: "frameCount", type: "number", default: 8, label: "循环帧数" },
+      { key: "canvasSize", type: "number", default: 32, label: "画布边长（px）" },
+      { key: "frameDurationMs", type: "number", default: 110, label: "单帧时长（ms）" },
+      { key: "maxStepPx", type: "number", default: 1, label: "相邻帧最大步长（px）" },
+      { key: "volumeDriftPct", type: "number", default: 8, label: "体积波动上限（%）" },
+      { key: "extraRules", type: "string", default: "", label: "追加规则（逐行，最高优先级）" },
+    ],
+  },
+  {
+    id: "creative-pixel-rpg-assets",
+    subpath: "pixel-rpg-assets",
+    skill: "pixel-rpg-assets",
+    title: "RPG 像素素材",
+    description: "16-bit 瓦片、装饰物、图标成套产出。",
+    fields: [
+      { key: "baseColors", type: "number", default: 16, label: "基础色数" },
+      { key: "accentColors", type: "number", default: 2, label: "点缀色数" },
+      { key: "tileSize", type: "number", default: 32, label: "基准格边长（px）" },
+      { key: "outlineColor", type: "string", default: "#1A1A22", label: "描边色" },
+      { key: "backgroundColor", type: "string", default: "#26262E", label: "背景色" },
+      { key: "extraRules", type: "string", default: "", label: "追加规则（逐行，最高优先级）" },
+    ],
+  },
+  {
+    id: "creative-procedural-audio-taste",
+    subpath: "procedural-audio-taste",
+    skill: "procedural-audio-taste",
+    title: "程序生成音频审美",
+    description: "声音家族、AUDIO_BIBLE、SFX 与自适应音乐。",
+    fields: [
+      { key: "soundFamily", type: "string", default: "", label: "强制声音家族" },
+      { key: "lufsTarget", type: "number", default: -16, label: "响度目标（LUFS）" },
+      { key: "truePeakDb", type: "number", default: -1, label: "True Peak 上限（dBTP）" },
+      { key: "seed", type: "number", default: 42, label: "可复现随机种子" },
+      { key: "reverbTailMs", type: "number", default: 380, label: "混响尾长（ms）" },
+      { key: "extraRules", type: "string", default: "", label: "追加规则（逐行，最高优先级）" },
+    ],
+  },
+];

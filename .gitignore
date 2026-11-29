@@ -1,0 +1,8 @@
+.dsh/
+.ai-tone/
+.tmp/
+node_modules/
+.edge-shot*/
+__pycache__/
+*.pyc
+.ai-tone/

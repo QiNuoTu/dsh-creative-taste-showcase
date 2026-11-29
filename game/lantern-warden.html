@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>雾灯守卫 · 幸存者 Lantern Survivor</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#14161C;color:#C7D6A0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+  #wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;padding:6px;box-sizing:border-box}
+  #stage{position:relative;line-height:0;border:2px solid #3D5A4C;box-shadow:0 0 0 2px #1A1A22,0 12px 40px rgba(0,0,0,.55)}
+  canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#1A1A22;touch-action:none;cursor:crosshair}
+  .panel{background:#1A1A22;border:2px solid #777581;box-shadow:inset 0 0 0 2px #252B3B;padding:16px 20px;text-align:center;max-width:88vw}
+  .panel h1{margin:0 0 4px;font-size:20px;letter-spacing:3px;color:#E8B84B}
+  .panel h2{margin:0 0 8px;font-size:12px;letter-spacing:2px;color:#7DB2BB;font-weight:normal}
+  .panel p{margin:6px 0;font-size:11px;line-height:1.65;color:#AFAAB2}
+  label{display:block;margin:10px 0 4px;font-size:11px;color:#7DB2BB}
+  input{background:#252B3B;border:1px solid #777581;color:#C7D6A0;padding:5px 8px;font-family:inherit;font-size:12px;width:132px;text-align:center}
+  .row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+  button{background:#3D5A4C;color:#E8E4D2;border:2px solid #8FB083;padding:7px 12px;font-family:inherit;font-size:11px;cursor:pointer;letter-spacing:1px}
+  button:hover{background:#5C8064}
+  button.alt{background:#4A4A55;border-color:#AFAAB2}
+  #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,22,28,.86);line-height:1.4}
+  .hidden{display:none!important}
+  #hints{font-size:10px;color:#777581;letter-spacing:1px;text-align:center}
+  #touch{display:none;gap:10px;align-items:center;justify-content:center;width:100%;max-width:520px;user-select:none}
+  #touch .pad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,38px);gap:3px}
+  #touch .pad button{padding:0;font-size:15px}
+  @media (pointer:coarse){#touch{display:flex}#hints{display:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game" width="320" height="180" aria-label="雾灯守卫幸存者游戏画面"></canvas>
+    <div id="overlay">
+      <div class="panel" id="panel">
+        <h1>雾 灯 守 卫 · 幸 存 者</h1>
+        <h2>LANTERN SURVIVOR</h2>
+        <p>四季与昼夜流转，影子会越来越多。<br>自动挥灯，拾取光晶，打开宝箱选择词条，活到黎明。</p>
+        <label for="seed">种子 SEED</label>
+        <input id="seed" value="20261127" inputmode="numeric" maxlength="10">
+        <div class="row"><button id="startBtn">开始守夜</button><button id="labBtn" class="alt">审美实验室</button></div>
+        <div class="row"><button id="muteBtn" class="alt">声音：开</button><button id="motionBtn" class="alt">动效：完整</button></div>
+        <p>WASD / 方向键 移动 · 武器自动攻击 · 空格 冲刺<br>1/2/3 选升级 · P 暂停 · G 实验室 · M 静音 · R 重开</p>
+      </div>
+    </div>
+  </div>
+  <div id="hints">320x180 LOGICAL PIXELS · INTEGER NEAREST · SEEDED AUDIO · 12 ENEMIES / 8 WEAPONS</div>
+  <div id="touch"><div class="pad">
+    <button data-key="up">▲</button><button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+  </div><div class="pad"><button data-key="dash">冲刺</button></div></div>
+</div>
+<script>
+(function(){
+'use strict';
+
+/* ===== 1. 集中色板（唯一真源） ===== */
+var PALETTE = {
+  ink:'#1A1A22', shadow:'#252B3B', mossD:'#3D5A4C', moss:'#5C8064', mossL:'#8FB083',
+  woodD:'#6B4A32', wood:'#9A7048', woodL:'#C99B63', greyD:'#4A4A55', grey:'#777581',
+  greyL:'#AFAAB2', lakeD:'#35596B', lake:'#4E8394', lakeL:'#7DB2BB', stone:'#8C8577',
+  leaf:'#C7D6A0', gold:'#E8B84B', danger:'#D9544D'
+};
+var RAMP = {
+  moss:[PALETTE.mossD,PALETTE.moss,PALETTE.mossL],
+  wood:[PALETTE.woodD,PALETTE.wood,PALETTE.woodL],
+  lake:[PALETTE.lakeD,PALETTE.lake,PALETTE.lakeL],
+  grey:[PALETTE.greyD,PALETTE.grey,PALETTE.greyL]
+};
+var GLYPH = {K:PALETTE.ink,D:PALETTE.mossD,G:PALETTE.moss,L:PALETTE.mossL,
+  W:PALETTE.wood,P:PALETTE.woodL,Y:PALETTE.gold,C:PALETTE.lake,R:PALETTE.danger,
+  A:PALETTE.greyL,S:PALETTE.stone,F:PALETTE.leaf,B:PALETTE.lakeD};
+
+/* ===== 2. 整数关键帧表 ===== */
+var SWING = [0,1,2,1,0,-1,-2,-1];
+var BOB   = [0,-1,-2,-1,0,-1,-2,-1];
+var CAPE  = [2,1,0,-1,-2,-1,0,1];
+var IDLE  = [0,0,-1,-1,0,0,1,1];
+var ATTACK= [0,1,2,1];
+var SLIME = [0,1,2,1,0,-1,-2,-1];
+var BAT_WING = [0,1,2,1,0,-1,-2,-1];
+var BONE_WALK = [0,1,2,1,0,-1,-2,-1];
+var SHROOM_HOP = [0,1,2,1,0,-1,-2,-1];
+var GHOST_FLOAT = [0,1,2,3,2,1,0,-1];
+var HAIR_SWAY = [0,1,1,0,-1,-1,0,1];
+var GEM_SHINE = [0,1,2,1,0,-1,-2,-1];
+var CHEST_OPEN = [0,0,1,2,2,3,3,4];
+
+/* ===== 3. 集中音频参数 ===== */
+var AUDIO_CFG = {
+  seed:20261127, bpm:96, sampleRateHint:48000,
+  master:{ targetLUFS:-17, truePeakDbTP:-1, headroomDb:8 },
+  env:{ ui:[2,45,0,60], step:[4,90,0,110], hit:[1,140,0.15,280], pickup:[8,90,0.3,380], pad:[400,300,0.7,1600] },
+  jitter:{ timeMs:5, cents:5, ampDb:1, cutoffPct:5, tailPct:8 },
+  noiseLayerPct:5, preDelayMs:{near:8,mid:18,far:40}, wetPct:18,
+  bands:{ low:[20,120], lowMid:[120,500], mid:[500,2000], highMid:[2000,6000], high:[6000,16000] },
+  stems:['bass','bell','wood','pad','tension'], crossfadeMs:2000,
+  voices:32, variants:4, smoothingMs:10, minGapMs:30,
+  notes:[0,2,3,5,7,10,12]
+};
+
+/* ===== 4. 可复现随机 ===== */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var seedValue = 20261127;
+var rng = mulberry32(seedValue);
+function jr(s){ return (rng()*2-1)*s; }
+function hash2(x,y,s){
+  var n=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s|0,1442695041))|0;
+  n=Math.imul(n^n>>>13,1274126177);
+  return ((n^n>>>16)>>>0)/4294967296;
+}
+
+/* ===== 5. 绘制原语 ===== */
+var cv=document.getElementById('game');
+var ctx=cv.getContext('2d',{alpha:false});
+ctx.imageSmoothingEnabled=false;
+var W=320,H=180,TILE=16,WORLD_W=640,WORLD_H=384;
+function setPx(x,y,c){
+  x=x|0; y=y|0;
+  if(x<0||y<0||x>=W||y>=H) return;
+  ctx.fillStyle=c; ctx.fillRect(x,y,1,1);
+}
+function fillRect(x,y,w,h,c){
+  ctx.fillStyle=c; ctx.fillRect(x|0,y|0,w|0,h|0);
+}
+function drawGrid(grid,ox,oy,flip,flash){
+  for(var y=0;y<grid.length;y++){
+    var row=grid[y];
+    for(var x=0;x<row.length;x++){
+      var ch=row[x];
+      if(ch==='.') continue;
+      var c=flash?PALETTE.leaf:(GLYPH[ch]||PALETTE.moss);
+      setPx(ox+(flip?row.length-1-x:x),oy+y,c);
+    }
+  }
+}
+function poseAlt(g,mode){
+  var b=g.map(function(r){return r;});
+  var h=b.length;
+  if(mode==='squash'){
+    b.shift(); b.push('.');
+  } else if(mode==='flap'){
+    for(var y=2;y<Math.min(6,h);y++) b[y]=b[y].slice(1)+'.';
+  } else if(mode==='walk'){
+    var s=Math.floor(h*0.6);
+    for(var y=s;y<h;y++) b[y]=(y%2===0)?b[y].slice(1)+'.':'.'+b[y].slice(0,-1);
+  } else {
+    for(var y=Math.floor(h/2);y<h;y++) b[y]=b[y].slice(1)+'.';
+  }
+  return normGrid(b);
+}
+var altSeq=0,altCache={};
+function variantFor(grid,mode){
+  if(!grid.__sid) grid.__sid=++altSeq;
+  var k=grid.__sid+':'+(mode||'shift');
+  if(!altCache[k]) altCache[k]=poseAlt(grid,mode);
+  return altCache[k];
+}
+var ENEMY_COLOR={K:PALETTE.ink,D:PALETTE.greyD,G:PALETTE.woodL,L:PALETTE.leaf,
+  A:PALETTE.greyL,W:PALETTE.woodL,P:PALETTE.woodL,C:PALETTE.lakeL,B:PALETTE.lake,
+  Y:PALETTE.gold,R:PALETTE.danger,S:PALETTE.greyL,F:PALETTE.leaf};
+function drawEnemySprite(grid,ox,oy,flash){
+  var s=1,gw=grid[0].length,gh=grid.length;
+  var solid=function(x,y){
+    if(x<0||y<0||x>=gw||y>=gh) return false;
+    return grid[y][x]!=='.';
+  };
+  for(var y=0;y<gh;y++) for(var x=0;x<gw;x++){
+    if(!solid(x,y)) continue;
+    if(!solid(x-1,y)) fillRect(ox+x*s-1,oy+y*s,s,s,PALETTE.ink);
+    if(!solid(x+1,y)) fillRect(ox+x*s+s,oy+y*s,s,s,PALETTE.ink);
+    if(!solid(x,y-1)) fillRect(ox+x*s,oy+y*s-1,s,s,PALETTE.ink);
+    if(!solid(x,y+1)) fillRect(ox+x*s,oy+y*s+s,s,s,PALETTE.ink);
+  }
+  for(var y=0;y<gh;y++) for(var x=0;x<gw;x++){
+    var ch=grid[y][x];
+    if(ch==='.') continue;
+    fillRect(ox+x*s,oy+y*s,s,s,flash?PALETTE.leaf:(ENEMY_COLOR[ch]||PALETTE.greyL));
+  }
+}
+function fillDisc(cx,cy,r,c){
+  for(var dy=-r;dy<=r;dy++){
+    var w=Math.floor(Math.sqrt(Math.max(0,r*r-dy*dy)));
+    fillRect(cx-w,cy+dy,2*w+1,1,c);
+  }
+}
+function drawShadow(x,y,w){
+  w=Math.max(4,w|0);
+  fillRect(x-Math.floor(w/2)+1,y,w-2,1,PALETTE.mossD);
+  fillRect(x-Math.floor(w/2),y+1,w,1,PALETTE.mossD);
+}
+function shadowForGrid(g,sx,oy){
+  if(!g) return;
+  var w=Math.max(6,Math.min(16,g[0].length-2));
+  drawShadow(sx,oy+g.length,w);
+}
+
+/* ===== 6. 序列帧贴图 ===== */
+var HERO_BODY = [
+  '................',
+  '.....WWWWWW.....',
+  '...WWWWWWWWWW...',
+  '..WWPPPPPPWWWW..',
+  '..WPPKPPKPPPPW..',
+  '..WPPPPPPPPPPW..',
+  '...WPPPPPPPPW...',
+  '....KPPPPPPK....',
+  '.....KKKKKK.....',
+  '...KFFFFFFFFK...',
+  '..KFGGGGGGGGFK..',
+  '..KFGLGGGGLGK...',
+  '..KFGGWWWWGGFK..',
+  '..KFGGGGGGGGFK..',
+  '..KFDGGGGGGDFK..',
+  '...KFGGGGGGFK...',
+  '....KSG..GSK....',
+  '....KSG..GSK....',
+  '....KKK..KKK....',
+  '................'
+];
+var HERO_HAIR = [
+  '................',
+  '....WDDDDDDW....',
+  '...WDWWWWWWDW...',
+  '..WDWYYYYYWDW...',
+  '..WDWWWWWWWDW...',
+  '..WDDDDDDDDDW...',
+  '...WDD....DDW...',
+  '....D......D....',
+  '................',
+  '................',
+  '................',
+  '................'
+];
+var HERO_BODY_B = [
+  '................','.....WWWWWW.....','...WWWWWWWWWW...','..WWPPPPPPWWWW..',
+  '..WPPKPPKPPPPW..','..WPPPPPPPPPPW..','...WPPPPPPPPW...','....KPPPPPPK....',
+  '.....KKKKKK.....','...KFFFFFFFFK...','..KFGGGGGGGGFK..','..KFGGLGGGGGGK..',
+  '..KFGGWWWWGGK...','..KFGGGGGGGGFK..','..KFDGGGGGGDFK..','...KFGGGGGGFK...',
+  '...KSG....GSK...','..KSGG....KGGSK.','..KKK......KKK..','................'
+];
+var HERO_HAIR_B = [
+  '................','....WDDDDDDW....','...WDWWWWWWDW...','..WDWYYYYYWDW...',
+  '..WDWWWWWWWDW...','..WDDDDDDDDDW...','....WDD....DDW..','.....D......D...',
+  '................','................','................','................'
+];
+var HERO_ATTACK_BODY = HERO_BODY.map(function(r){return r;});
+HERO_ATTACK_BODY[12]='..KFGGWWWWGGFWWK';
+HERO_ATTACK_BODY[13]='..KFGGGGGGGGFWWK';
+HERO_ATTACK_BODY[14]='..KFDGGGGGGDFWWK';
+var SLIME_GRID = [
+  '............','....KKKK....','..KKGGGGKK..','.KGGLLLLGGK.',
+  'KGGLLLLLLGGK','KGLKKLLKKLGK','KGGLLLLLLGGK','.KGGGGGGGGK.',
+  '..KKKKKKKK..','............'
+];
+var BAT_GRID = [
+  '..............','.K..........K.','.KK..KKKK..KK.','KKKKKGGGGKKKKK',
+  '.KGGGGGGGGGGK.','..KGGKGGKGGK..','...K..KK..K...','..............',
+  '..............','..............'
+];
+var SKELETON_GRID = [
+  '..............','...KKKKKKKK...','..KAAAAAAAAK..','..KAKAAAKAAK..',
+  '..KAAAAAAAAK..','...KAAAAAAK...','....KKAAKK....','.....KAAK.....',
+  '..KKKAAAAKKK..','.KAAAAAAAAAAK.','.KA.KAAAAA.KA.','.KA.KAAAAA.KA.',
+  '....KAAAAK....','....KA..AK....','....KA..AK....','....KA..AK....',
+  '....KK..KK....','..............'
+];
+var SHROOM_GRID = [
+  '............','...KKKKKK...','..KWWWWWWK..','.KWPPPPWWWK.',
+  'KWPPPPPPWWK','KWPPPPPPWWK','.KWWWWWWWWK.','..KKKKKKKK..',
+  '....KGGK....','....KGGK....','....KGGK....','....KGGK....',
+  '...KKGGKK...','............'
+];
+var GHOST_GRID = [
+  '..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.',
+  'KAAKAAKKAAKAAK','KAAKAAKKAAKAAK','KAAAAAAAAAAAAK','KAAAAAAAAAAAAK',
+  'KAAAKAAAAKAAAK','.KAAAAAAAAAAK.','.KAAAAAAAAAAK.','..KAKKAKKAKK..',
+  '...K..K..K....','..............','..............','..............'
+];
+var SLIME_NEW = [
+  '..............','...KKKKKKKK...','..KGGGGGGGGK..','.KGGLLLLLLGGK.',
+  'KGGLGGGGGGLGK.','KGLAKGGGGKALK.','KGLAKGGGGKALK.','KGGLGGGGGGLGK.',
+  '.KGGLLLLLLGGK.','..KGGGGGGGGK..','...KKKKKKKK...','..............'
+];
+var BAT_NEW = [
+  '..................','.K..............K.','.KCK..KAAAAK..KCK.',
+  'KCCKCKAAKAAKCKCCKK','KCCCKAAKAAKAAKCCCK','.KCKKAAKAAKAAKKCK.',
+  '..K.KAAKKKKAAK.K..','...K..KAAAAK..K...','......KA..AK......',
+  '......K.KK.K......','..................','..................'
+];
+var SLIME_FLAT = [
+  '............','..KKKKKKKK..','.KGGGGGGGGK.','KGLKKLLKKLGK',
+  'KGGGGGGGGGGK','.KGGGGGGGGK.','..KKKKKKKK..','............'
+];
+var BAT_UP = [
+  '.K........K.','KKK.KKKK.KKK','KGGKGGGGKGGK','.KGGGGGGGGK.',
+  '..KGGKGGKGG.','...K.KK.K...','............','............',
+  '............','............'
+];
+var GHOST_WAVE = [
+  '..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.',
+  'KAAAAAAAAAAAAK','KAAKAAKKAAKAAK','KAAAAAAAAAAAAK','KAAAAAAAAAAAAK',
+  'KAAAKAAAAKAAAK','.KAAAAAAAAAAK.','.KAAAAAAAAAAK.','..KAKKAKKAKK..',
+  '...K..K..K....','..............','..............','..............'
+];
+var ARMOR_SLIME_GRID = [
+  '..............','...KKKKKKKK...','..KSSSSSSSSK..','.KSSGGGGGGSSK.',
+  'KSSGGGGGGGGSSK','KSSGKGGGGKSSK','KSSGGGGGGGGSSK','.KSSSSSSSSSSK.',
+  '..KKKKKKKKKK..','..............','..............','..............'
+];
+var FROST_BAT_GRID = [
+  '..............','.K..........K.','.KK..KKKK..KK.','KKKKKCCCCKKKKK',
+  '.KCCCCCCCCCCK.','..KCCKCCKCCK..','...K..KK..K...','..............',
+  '..............','..............'
+];
+var POISON_GRID = ['..YYY..','.YLLLY.','YLLLLLY','YLLYLLY','YLLLLLY','.YLLLY.','..YYY..'];
+var ICE_GRID = ['...C...','..CLC..','.CLYLC.','CLYYYLC','.CLYLC.','..CLC..','...C...'];
+var METEOR_GRID = ['...Y...','..YWY..','.YWWWY.','YWLLLWY','.YWWWY.','..YWY..','...Y...'];
+var OBJECT_GRIDS = {
+  well:['..KKKK..','.KSSSSK.','KSC..CSK','KSC..CSK','KSSSSSSK','.KSSSSK.','..KKKK..','........'],
+  altar:['..YYYY..','.YCCCCY.','YCLWWLCY','YCLWWLCY','.YCCCCY.','..KKKK..','...KK...','........'],
+  statue:['..KAAK..','.KAAAAK.','KAALLAAK','KAAKKAAK','.KAAAAK.','.KSSSSK.','..KKKK..','........'],
+  lamp:['...Y...','..YWY..','.YWWWY.','..YWY..','..KWK..','..KWK..','.KKKKK.','........'],
+  sign:['.KKKKKK.','KWWWWWWK','KWYYYYWK','KWWWWWWK','...KK...','...KK...','...KK...','........'],
+  trap:['.R.R.R..','RRRRRRR.','.R.R.R..','..KKK...','.K...K..','K.....K.','.KKKKK..','........'],
+  barrel:['.KKKKKK.','KWWWWWWK','KWKKKKWK','KWWWWWWK','KWKKKKWK','KWWWWWWK','.KKKKKK.','........'],
+  crystal:['...C...','..CLC..','.CLYLC.','CLYYYLC','.CLYLC.','..CLC..','...C...','........']
+};
+var OBJECT_TYPES=['well','altar','statue','lamp','sign','trap','barrel','crystal'];
+var TREE_GRIDS = [
+  ['.......AA.......','......AAAA......','.....AAKKAA.....','....AKGGGGKA....','...AAGGKGGGGA...','..AAGGGGGGGGGA..','..AGGGKGGKGGGA..','...AGGKGGKGGA...','.....KGGGGK.....','......KGGK......','.......KK.......','.......WW.......','.......WW.......','......KWWK......','................'],
+  ['.......LL.......','......LLLL......','.....LLGGLL.....','....LLGGGGLL....','...LLGGKGGLLL...','..LLGGGGGGGGLL..','..LGGGYGGYGGGL..','...LGGGGGGGGL...','.....KGGGGK.....','......KGGK......','.......KK.......','.......WW.......','.......WW.......','......KWWK......','................'],
+  ['.......GG.......','......GPPG......','.....GPPPPG.....','....GPPYYPPG....','...GPPYYYYPPG...','..GPPPPYYPPPPG..','..GPPPPPPPPPPG..','...GPPPPPPPPG...','.....KPPPPK.....','......KPPK......','.......KK.......','.......WW.......','.......WW.......','......KWWK......','................'],
+  ['.......AA.......','......AKKA......','.....AK..KA.....','....AK....KA....','...AK..KK..KA...','..AK..K..K..KA..','..AKKKK..KKKKA..','...AKK....KKA...','.....AKKKKA.....','......AKKA......','.......KK.......','.......AA.......','.......AA.......','......KAAK......','................']
+];
+var DECOR_GRIDS = {
+  sapling:['..L..','.LGL.','LGGGL','.LGL.','..K..','.....'],
+  bush:['..LL..','.LGGL.','LGGGGL','.LGGL.','..KK..','.....'],
+  rock:['.KKK.','KSSSK','KSSSK','.KKK.','.....','.....'],
+  reed:['..L..','.L.L.','L.L.L','.L.L.','..K..','.....'],
+  post:['.YYY.','.YKY.','.KWK.','.KWK.','.KWK.','.KKK.'],
+  rune:['.CCC.','CYLYC','CYLYC','CYLYC','.CCC.','.....'],
+  petal:['..R..','.RRR.','RRRRR','.RRR.','..R..','.....'],
+  snow:['..A..','.AAA.','AAAAA','.AAA.','..A..','.....'],
+  blossom:['..A..','AAAAA','.AAA.','..A..','..K..','.....'],
+  wheat:['..Y..','.Y.Y.','Y.Y.Y','.Y.Y.','..Y..','..K..'],
+  pumpkin:['..K..','.YYY.','YYYYY','.YYY.','..K..','.....'],
+  snowman:['..A..','.AAA.','AAKAA','.AAA.','.K.K.','.....'],
+  pine:['..G..','.GGG.','GGGGG','.GGG.','..K..','.....']
+};
+var ITEM_GRIDS = {
+  heart:['.R.R.','RRRRR','RRRRR','.RRR.','..R..','.....'],
+  magnet:['.YYY.','Y...Y','Y...Y','Y...Y','.YYY.','..Y..'],
+  shield:['.KKK.','KLLLK','KLLLK','KLLLK','.KKK.','.....'],
+  coin:['.YYY.','YLYLY','YLYLY','YLYLY','.YYY.','.....'],
+  potion:['..K..','..Y..','.KHK.','KHHHK','KHHHK','.KKK.'],
+  bomb:['..Y..','.KKK.','KRRRK','KRRRK','.KKK.','.....'],
+  key:['.YYY.','..Y..','..Y..','.YYY.','..Y..','..Y..'],
+  gem:['..C..','.CLC.','CLYLC','.CLC.','..C..','.....'],
+  meat:['.KKK.','KRRRK','KRRRK','.RRR.','..R..','.....'],
+  boots:['.WW..','.WW..','.WW..','.KK..','.KK..','.....']
+};
+var KNIFE_GRID = ['...Y...','..KYK..','.KWYWYK','..KYK..','...Y...'];
+var FIRE_GRID = ['..YYYY..','.YWWWWY.','YWLLLLWY','YWLYYLWY','YWLYYLWY','YWLLLLWY','.YWWWWY.','..YYYY..'];
+var BOLT_GRID = ['...Y.','..YW.','.YWY.','..YW.','...Y.','...Y.','..YW.','.YWY.','..YW.','...Y.','...Y.'];
+var ORB_GRID = ['..YYY..','.YLLLY.','YLWWWLY','YLWYWLY','YLWWWLY','.YLLLY.','..YYY..'];
+var ARC_GRID = [
+  '................','........YYYY....','.....YYWWWWYY...','...YYWWLLLLWWY..',
+  '..YWLLLLLLLLWY..','..YWLLLLLLLLWY..','...YYWWLLLLWWY..','.....YYWWWWYY...',
+  '........YYYY....','................'
+];
+var GEM_GRID = [
+  '..CCCC..','.CLLLLC.','CLYYYYLC','CLYYYYLC','CLLYYLLC','.CLLLLC.',
+  '..CCCC..','...CC...','........','........'
+];
+var CHEST_GRID = [
+  '..KKKKKKKK..','.KWWWWWWWWK.','KWYYYYYYYYWK','KWWKKKKKKWWK',
+  'KWWWWWWWWWWK','.KKKKKKKKKK.'
+];
+var ICON_GRIDS = {
+  arc:['..YY..','.YWWY.','YWLLWY','YWLLWY','.YWWY.','..YY..'],
+  knife:['...Y...','..KYK..','.KWYWYK','..KYK..','...Y...','.......'],
+  fire:['..YY..','.YWWY.','YLLLLY','YLYYLY','YLLLLY','.YWWY.'],
+  thunder:['..Y..','.YW..','YWY..','.YW..','..Y..','.YW..'],
+  aura:['.YYY.','YLLLY','YLWLY','YLWLY','YLLLY','.YYY.'],
+  damage:['.R.R.','..R..','.RRR.','..R..','.R.R.','.....'],
+  speed:['..Y..','..Y..','.YYY.','Y.Y.Y','..Y..','..Y..'],
+  area:['.YYY.','Y...Y','Y...Y','Y...Y','Y...Y','.YYY.'],
+  cooldown:['.YYY.','Y..Y.','Y.Y..','YY...','Y....','.....'],
+  pickup:['..C..','.CLC.','CLYLC','.CLC.','..C..','.....'],
+  armor:['.KKK.','KLLLK','KLLLK','KLLLK','.KKK.','.....'],
+  regen:['.R.R.','..R..','.RRR.','..R..','.R.R.','.....'],
+  luck:['..Y..','.YYY.','YYYYY','.YYY.','..Y..','.....'],
+  poison:['..Y..','.YLY.','YLLLY','YLLLY','.YLY.','..Y..'],
+  ice:['..C..','.CLC.','CLYLC','CLYLC','.CLC.','..C..'],
+  meteor:['..Y..','.YWY.','YWLLWY','.YWWY.','..Y..','.....']
+};
+
+/* ===== 7. 世界与瓦片 ===== */
+var world=[];
+function vnoise(x,y,s){
+  var q=7,xi=Math.floor(x/q),yi=Math.floor(y/q);
+  var fx=(x-xi*q)/q,fy=(y-yi*q)/q;
+  var a=hash2(xi,yi,s),b=hash2(xi+1,yi,s),c=hash2(xi,yi+1,s),d=hash2(xi+1,yi+1,s);
+  var u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v;
+}
+function buildWorld(s){
+  var W=Math.floor(WORLD_W/TILE),H=Math.floor(WORLD_H/TILE);
+  world=[];
+  for(var ty=0;ty<H;ty++){
+    var row=[];
+    for(var tx=0;tx<W;tx++){
+      var n=vnoise(tx,ty,s);
+      var kind=n<0.17?'water':n<0.34?'grass2':n<0.70?'grass':n<0.88?'grass2':'flower';
+      row.push({kind:kind,v:Math.floor(hash2(tx+17,ty+31,s)*4)});
+    }
+    world.push(row);
+  }
+  for(var pass=0;pass<2;pass++){
+    var edits=[];
+    for(var ty=1;ty<H-1;ty++) for(var tx=1;tx<W-1;tx++){
+      var cur=world[ty][tx].kind,count=0,best={};
+      for(var dy=-1;dy<=1;dy++) for(var dx=-1;dx<=1;dx++){
+        if(!dx&&!dy) continue;
+        var k=world[ty+dy][tx+dx].kind;
+        best[k]=(best[k]||0)+1;
+        if(k===cur) count++;
+      }
+      if(count<2){
+        var mk=cur,mc=-1;
+        for(var k in best) if(best[k]>mc){ mc=best[k];mk=k; }
+        edits.push([tx,ty,mk]);
+      }
+    }
+    for(var i=0;i<edits.length;i++) world[edits[i][1]][edits[i][0]].kind=edits[i][2];
+  }
+  var px=2+Math.floor(hash2(3,7,s)*10),py=2+Math.floor(hash2(9,11,s)*8);
+  var dir=hash2(5,13,s)*6.283;
+  for(var i=0;i<120;i++){
+    dir+=(hash2(i,17,s)-0.5)*0.8;
+    var tx=Math.floor(px),ty=Math.floor(py);
+    if(tx>0&&ty>0&&tx<W&&ty<H) world[ty][tx].kind='path';
+    px=Math.max(1,Math.min(W-2,px+Math.cos(dir)*0.55));
+    py=Math.max(1,Math.min(H-2,py+Math.sin(dir)*0.55));
+  }
+}
+function nkind(tx,ty,dx,dy){
+  var x=tx+dx,y=ty+dy;
+  if(x<0||y<0||x>=WORLD_W/TILE||y>=WORLD_H/TILE) return 'water';
+  return world[y][x].kind;
+}
+function drawTile(tx,ty,tile,sx,sy,season){
+  var G=SEASON_GROUND[season||0];
+  var up=nkind(tx,ty,0,-1),dn=nkind(tx,ty,0,1),lf=nkind(tx,ty,-1,0),rt=nkind(tx,ty,1,0);
+  if(tile.kind==='water'){
+    fillRect(sx,sy,16,16,G.waterDark);
+    var off=(tile.v*2+tx)%4;
+    fillRect(sx+off,sy+3,9,2,G.water);
+    fillRect(sx+off+1,sy+3,6,1,G.waterLight);
+    fillRect(sx+(off+7)%8,sy+9,8,2,G.water);
+    fillRect(sx+(off+8)%8,sy+9,5,1,G.waterLight);
+    if(up!=='water'){ fillRect(sx,sy,16,3,G.path); fillRect(sx+3,sy+3,2,1,G.pathDark); fillRect(sx+10,sy+3,2,1,G.pathDark); }
+    if(dn!=='water') fillRect(sx,sy+13,16,3,G.pathDark);
+    if(lf!=='water') fillRect(sx,sy,3,16,G.path);
+    if(rt!=='water') fillRect(sx+13,sy,3,16,G.pathDark);
+    return;
+  }
+  if(tile.kind==='path'){
+    fillRect(sx,sy,16,16,G.dark);
+    for(var row=0;row<2;row++) for(var col=0;col<2;col++){
+      var px=sx+col*8+(row%2?1:0),py=sy+row*8;
+      fillRect(px+1,py+1,6,6,G.pathDark);
+      fillRect(px+1,py+1,5,1,G.path);
+      fillRect(px+1,py+2,1,4,G.path);
+      fillRect(px+2,py+6,4,1,G.dark);
+      fillRect(px+6,py+2,1,4,G.dark);
+    }
+    if(up!=='path') fillRect(sx,sy,16,1,G.light);
+    if(lf!=='path') fillRect(sx,sy,1,16,G.light);
+    if(dn!=='path') fillRect(sx,sy+15,16,1,G.dark);
+    if(rt!=='path') fillRect(sx+15,sy,1,16,G.dark);
+    return;
+  }
+  fillRect(sx,sy,16,16,G.base);
+  if(tile.kind==='grass2'){
+    fillRect(sx+2,sy+2,4,3,G.dark);
+    fillRect(sx+9,sy+8,4,3,G.dark);
+    fillRect(sx+3,sy+2,2,1,G.base);
+    fillRect(sx+10,sy+8,2,1,G.base);
+  }
+  if(up==='water'){ fillRect(sx,sy,16,2,G.path); fillRect(sx+1,sy+2,14,1,G.base); }
+  if(dn==='water'){ fillRect(sx,sy+14,16,2,G.pathDark); fillRect(sx+1,sy+13,14,1,G.base); }
+  if(lf==='path'){ fillRect(sx,sy,2,16,G.dark); fillRect(sx+2,sy,1,16,G.base); }
+  if(rt==='path'){ fillRect(sx+14,sy,2,16,G.dark); fillRect(sx+13,sy,1,16,G.base); }
+  var t=tile.v%2;
+  var tufts=[[2,3],[9,2],[4,10],[11,11]];
+  for(var i=0;i<tufts.length;i++){
+    var gx=sx+tufts[i][0]+((i+t)%2),gy=sy+tufts[i][1];
+    fillRect(gx,gy,2,1,G.light);
+    fillRect(gx+1,gy+1,2,1,G.dark);
+  }
+  if((tx+ty+t)%3===0){
+    var mx=sx+5+(t*4),my=sy+6;
+    if(season===0){ fillRect(mx,my,2,2,PALETTE.greyL); setPx(mx+1,my+1,PALETTE.gold); }
+    else if(season===1){ fillRect(mx,my,2,2,PALETTE.wood); setPx(mx+1,my+2,PALETTE.mossD); }
+    else if(season===2){ fillRect(mx,my,2,2,PALETTE.wood); setPx(mx+2,my+2,PALETTE.gold); }
+    else { fillRect(mx,my,3,2,PALETTE.greyL); setPx(mx+1,my-1,PALETTE.greyL); }
+  }
+  if(tile.kind==='flower'){
+    fillRect(sx+7,sy+6,1,3,G.dark);
+    fillRect(sx+6,sy+4,3,1,G.accent);
+    fillRect(sx+7,sy+3,1,1,G.flower);
+  }
+}
+function isWaterAt(x,y){
+  var tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);
+  if(tx<0||ty<0||tx>=WORLD_W/TILE||ty>=WORLD_H/TILE) return true;
+  return world[ty][tx].kind==='water';
+}
+
+/* ===== 8. 音频引擎 ===== */
+var AC=null,masterGain=null,comp=null,muted=false,audioReady=false;
+var nextNoteTime=0,stepIndex=0,musicState='calm',voiceCount=0,stemGain={};
+function initAudio(){
+  if(AC) return;
+  var Ctor=window.AudioContext||window.webkitAudioContext;
+  if(!Ctor) return;
+  AC=new Ctor();
+  comp=AC.createDynamicsCompressor();
+  comp.threshold.value=-6; comp.knee.value=12; comp.ratio.value=12;
+  comp.attack.value=0.003; comp.release.value=0.15;
+  masterGain=AC.createGain(); masterGain.gain.value=muted?0:0.72;
+  comp.connect(masterGain); masterGain.connect(AC.destination);
+  AUDIO_CFG.stems.forEach(function(k){
+    var g=AC.createGain(); g.gain.value=k==='tension'?0:0.5;
+    g.connect(comp); stemGain[k]=g;
+  });
+  audioReady=true; nextNoteTime=AC.currentTime+0.1;
+}
+function resumeAudio(){ initAudio(); if(AC&&AC.state==='suspended') AC.resume(); }
+function envGain(node,at,env,peak){
+  var a=env[0]/1000,d=env[1]/1000,s=env[2],r=env[3]/1000,g=node.gain;
+  g.setValueAtTime(0.0001,at);
+  g.exponentialRampToValueAtTime(Math.max(0.0002,peak),at+a);
+  g.exponentialRampToValueAtTime(Math.max(0.0002,peak*s||0.0002),at+a+d);
+  g.setValueAtTime(Math.max(0.0002,peak*s||0.0002),at+a+d+0.01);
+  g.exponentialRampToValueAtTime(0.0001,at+a+d+r+0.02);
+}
+function tone(o){
+  if(!audioReady||muted||voiceCount>=AUDIO_CFG.voices) return;
+  var t=o.at||AC.currentTime,osc=AC.createOscillator(),g=AC.createGain();
+  osc.type=o.type||'triangle';
+  osc.frequency.setValueAtTime(o.hz,t);
+  if(o.detune) osc.detune.setValueAtTime(o.detune+jr(AUDIO_CFG.jitter.cents),t);
+  if(o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30,o.hz*o.slide),t+0.12);
+  var f=null;
+  if(o.cutoff){ f=AC.createBiquadFilter(); f.type='lowpass';
+    f.frequency.setValueAtTime(o.cutoff*(1+jr(AUDIO_CFG.jitter.cutoffPct/100)),t); f.Q.value=0.7; }
+  envGain(g,t,o.env||AUDIO_CFG.env.ui,o.gain||0.2);
+  osc.connect(f||g); if(f) f.connect(g);
+  g.connect(o.stem?stemGain[o.stem]:comp);
+  osc.start(t); osc.stop(t+0.8);
+  voiceCount++; osc.onended=function(){ voiceCount=Math.max(0,voiceCount-1); };
+}
+function noise(o){
+  if(!audioReady||muted) return;
+  var t=o.at||AC.currentTime,len=Math.max(1,Math.floor(AC.sampleRate*(o.dur||0.08)));
+  var buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+  for(var i=0;i<len;i++) d[i]=(rng()*2-1)*Math.pow(1-i/len,o.shape||2);
+  var src=AC.createBufferSource(); src.buffer=buf;
+  var f=AC.createBiquadFilter(); f.type=o.filter||'bandpass';
+  f.frequency.value=o.hz||1800; f.Q.value=o.q||1.2;
+  var g=AC.createGain(); g.gain.value=o.gain||0.16;
+  src.connect(f); f.connect(g); g.connect(o.stem?stemGain[o.stem]:comp); src.start(t);
+}
+function sfx(name){
+  if(!audioReady||muted) return;
+  var t=AC.currentTime+0.005+jr(AUDIO_CFG.jitter.timeMs/1000),v=1+jr(AUDIO_CFG.jitter.ampDb/20);
+  switch(name){
+    case 'menu': tone({at:t,hz:523,env:AUDIO_CFG.env.ui,gain:0.16*v,cutoff:2600}); break;
+    case 'step': noise({at:t,hz:900,dur:0.06,gain:0.08*v,q:0.9}); break;
+    case 'slime': tone({at:t,hz:260,type:'sine',env:AUDIO_CFG.env.ui,gain:0.08*v,slide:1.4}); break;
+    case 'bat': noise({at:t,hz:3200,dur:0.1,gain:0.07*v,filter:'highpass'}); break;
+    case 'bone': noise({at:t,hz:1400,dur:0.07,gain:0.11*v}); tone({at:t,hz:330,type:'square',env:AUDIO_CFG.env.ui,gain:0.06*v,cutoff:1100}); break;
+    case 'shroom': tone({at:t,hz:392,env:AUDIO_CFG.env.pickup,gain:0.09*v,slide:1.6}); break;
+    case 'wisp': tone({at:t,hz:784,type:'sine',env:AUDIO_CFG.env.pad,gain:0.07*v,detune:7,cutoff:2200}); break;
+    case 'armor': noise({at:t,hz:620,dur:0.10,gain:0.11*v}); tone({at:t,hz:196,env:AUDIO_CFG.env.ui,gain:0.07*v,cutoff:800}); break;
+    case 'frost': tone({at:t,hz:1175,type:'sine',env:AUDIO_CFG.env.pickup,gain:0.07*v,detune:7}); break;
+    case 'poison': noise({at:t,hz:760,dur:0.20,gain:0.09*v,filter:'lowpass'}); break;
+    case 'ice': tone({at:t,hz:1568,env:AUDIO_CFG.env.ui,gain:0.10*v,slide:1.3,detune:-5}); break;
+    case 'meteor': noise({at:t,hz:320,dur:0.32,gain:0.17*v}); tone({at:t,hz:82,type:'sawtooth',env:AUDIO_CFG.env.hit,gain:0.16*v,cutoff:380}); break;
+    case 'item': tone({at:t,hz:880,env:AUDIO_CFG.env.pickup,gain:0.13*v,slide:1.4}); break;
+    case 'roar': tone({at:t,hz:98,type:'sawtooth',env:AUDIO_CFG.env.hit,gain:0.22*v,cutoff:420,slide:0.7}); noise({at:t,hz:260,dur:0.35,gain:0.16*v}); break;
+    case 'swing': noise({at:t,hz:2400,dur:0.09,gain:0.13*v,filter:'highpass'}); break;
+    case 'blade': tone({at:t,hz:880,type:'triangle',env:AUDIO_CFG.env.ui,gain:0.12*v,slide:1.5,detune:5}); break;
+    case 'fire': noise({at:t,hz:680,dur:0.18,gain:0.15*v}); tone({at:t,hz:220,type:'sawtooth',env:AUDIO_CFG.env.hit,gain:0.10*v,cutoff:760}); break;
+    case 'thunder': noise({at:t,hz:1800,dur:0.14,gain:0.18*v,filter:'highpass'}); tone({at:t,hz:110,type:'square',env:AUDIO_CFG.env.hit,gain:0.14*v,cutoff:600}); break;
+    case 'pulse': tone({at:t,hz:587,env:AUDIO_CFG.env.pickup,gain:0.08*v,detune:-5}); break;
+    case 'gem': tone({at:t,hz:988,env:AUDIO_CFG.env.ui,gain:0.10*v,slide:1.25}); break;
+    case 'levelup': [523,659,784,1046].forEach(function(h,i){ tone({at:t+i*0.09,hz:h,env:AUDIO_CFG.env.pickup,gain:0.14*v}); }); break;
+    case 'chest': noise({at:t,hz:520,dur:0.12,gain:0.14*v}); tone({at:t+0.05,hz:392,env:AUDIO_CFG.env.pickup,gain:0.16*v,slide:1.6}); break;
+    case 'select': tone({at:t,hz:659,env:AUDIO_CFG.env.ui,gain:0.14*v}); break;
+    case 'hurt': tone({at:t,hz:147,type:'sawtooth',env:AUDIO_CFG.env.hit,gain:0.18*v,cutoff:700,slide:0.6}); noise({at:t,hz:380,dur:0.18,gain:0.15*v}); break;
+    case 'dash': noise({at:t,hz:1600,dur:0.16,gain:0.11*v}); break;
+    case 'win': [392,523,659,784,1046].forEach(function(h,i){ tone({at:t+i*0.12,hz:h,env:AUDIO_CFG.env.pickup,gain:0.15*v}); }); break;
+    case 'lose': [392,330,262,196].forEach(function(h,i){ tone({at:t+i*0.14,hz:h,env:AUDIO_CFG.env.pad,gain:0.13*v,cutoff:900}); }); break;
+  }
+}
+function setMusicState(s){
+  musicState=s;
+  if(!audioReady) return;
+  var levels=s==='calm'?{bass:0.30,bell:0.24,wood:0.18,pad:0.28,tension:0}:
+    s==='night'?{bass:0.42,bell:0.30,wood:0.30,pad:0.22,tension:0.10}:
+    {bass:0.50,bell:0.40,wood:0.38,pad:0.20,tension:0.30};
+  Object.keys(stemGain).forEach(function(k){
+    stemGain[k].gain.setTargetAtTime(levels[k],AC.currentTime,AUDIO_CFG.crossfadeMs/3000);
+  });
+}
+function scheduleMusic(){
+  if(!audioReady||muted||!playing||levelUp) return;
+  var spb=60/AUDIO_CFG.bpm/2;
+  while(nextNoteTime<AC.currentTime+0.12){
+    var t=nextNoteTime+jr(AUDIO_CFG.jitter.timeMs/1000);
+    var bar=Math.floor(stepIndex/16)%8,pattern=[0,3,5,7,10,7,5,3][bar%8],base=146.83;
+    if(stepIndex%4===0) tone({at:t,hz:base*Math.pow(2,AUDIO_CFG.notes[pattern%7]/12)/2,type:'triangle',env:AUDIO_CFG.env.pad,gain:0.15,cutoff:420,stem:'bass'});
+    if(stepIndex%2===0) tone({at:t,hz:base*2*Math.pow(2,AUDIO_CFG.notes[(pattern+Math.floor(stepIndex/2))%7]/12),env:AUDIO_CFG.env.pickup,gain:0.09,detune:5+jr(3),stem:'bell',cutoff:3200});
+    if(stepIndex%4===2) noise({at:t,hz:2600,dur:0.05,gain:0.06,stem:'wood'});
+    if(stepIndex%8===0) tone({at:t,hz:base*4,type:'triangle',env:AUDIO_CFG.env.pad,gain:0.05,detune:-5,stem:'pad',cutoff:1100});
+    if(musicState==='boss'&&stepIndex%2===0) noise({at:t,hz:120,dur:0.10,gain:0.09,stem:'tension',filter:'lowpass'});
+    stepIndex++; nextNoteTime+=spb;
+  }
+}
+
+/* ===== 9. 配置表 ===== */
+var ENEMY_FRAMES = {
+  slime:[
+    ['............','..KKKKKKKK..','.KLLLLLLLLK.','KLLGGGGGGLLK','KLGKGKKGKGKL','KLLGGGGGGLLK','.KLLGGGGLLK.','..KKKKKKKK..','............','............'],
+    ['............','............','..KKKKKKKK..','.KLLLLLLLLK.','KLLGGGGGGLLK','KLKGKGGKGKLK','KLLGGLLLLLK.','..KKKKKKKK..','............','............']],
+  bat:[
+    ['..................','.K..............K.','.KCK..KAAAAK..KCK.','KCCKCKAAKAAKCKCCK','KCCCKAAKKAAKCCCK','.KCKKAAKKAAKKCK.','..K.KAAAAAAK.K..','...K..KAAK..K...','......KAAK......','..................'],
+    ['..................','......K..K......','.KK...KAAK...KK.','KCCKKAAKKAAKKCCK','.KCKAAKAAKAAKCK.','..KKAAK..KAAKK..','...K..KAAK..K...','......KAAK......','.......KK.......','..................']],
+  skeleton:[
+    ['..............','...KKKKKKKK...','..KAAAAAAAAK..','..KAKAAKAAK..','..KAAAAAAAAK..','...KAAKKAAK...','....KAAAAK....','..KKKAAAAKKK..','.KAAKAAAAKAAK.','.KAAKAAAAKAAK.','....KAAAAK....','....KA..AK....','....KA..AK....','....KK..KK....'],
+    ['..............','...KKKKKKKK...','..KAAAAAAAAK..','..KAAKAAKAAK..','..KAAAAAAAAK..','...KAAKKAAK...','....KAAAAK....','..KKKAAAAKKK..','.KAKKAAAAKKAK.','.KAAAAAAAAAAK.','....KAAAAK....','...KA....AK...','...KK....KK...','..............']],
+  shroom:[
+    ['............','...KKKKKK...','..KWWWWWWK..','.KWAYYWAYWK.','KWWWWWWWWWWK','KWAWWWAWWWK','.KWWWWWWWWK.','..KKKKKKKK..','....KGGK....','....KGGK....','....KGGK....','...KKGGKK...'],
+    ['............','...KKKKKK...','..KWWWWWWK..','.KWYYAYYAWK.','KWWWWWWWWWWK','KWWWAWWWAWK','.KWYYYYWWWK.','..KKKKKKKK..','...KGGK.....','...KGGK.....','....KGGK....','...KKGGKK...']],
+  ghost:[
+    ['..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.','KAAKAAKKAAKAAK','KAAAAAAAAAAAAK','KAAAAAAAAAAAAK','KAAAKAAAAKAAAK','.KAAAAAAAAAAK.','.KAKAAAAAKAK..','..KAKKAKKAKK..','...K..K..K....'],
+    ['..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.','KAAAAAAAAAAAAK','KAKAAKKAAKAKA','KAAAAAAAAAAAAK','KAAAKAAAAKAAAK','.KAAKAAAAKAAK.','.KAKAAAAAKAK..','..K..K..K..K..','...K..K..K....']],
+  armor:[
+    ['..............','...KKKKKKKK...','..KSSSSSSSSK..','.KSSAAAAAASSK.','KSSAAAAAAAASSK','KSSAKAAKAASSK','KSSAAAAAAAASSK','.KSSSSSSSSSSK.','..KKKKKKKKKK..','....KSSSSK....','....KSSSSK....'],
+    ['..............','....KKKKKK....','...KSSSSSSK...','..KSSAAAASSK..','.KSSAKAAKASSK.','KSSAAAAAAAASKK','.KSSAKAAKASSK.','..KSSSSSSSSK..','...KKKKKKKK...','....KSSSSK....','....KKKKKK....']],
+  frost:[
+    ['..................','.K..............K.','.KCK..KAAAAK..KCK.','KCCKCKAAKAAKCKCCK','KCCCKAAKKAAKCCCK','.KCKKAAKKAAKKCK.','..K.KAAAAAAK.K..','...K..KAAK..K...','......KAAK......','..................'],
+    ['..................','......K..K......','.KK..KAAAAK..KK.','KCCKKAAKKAAKKCCK','.KCKAAKAAKAAKCK.','..KKAAK..KAAKK..','...K..KAAK..K...','......KAAK......','.......KK.......','..................']],
+  boss:[
+    ['........................','....KK............KK....','...KWWK..........KWWK...','..KWWWWK........KWWWWK..','..KWWWWKKKKKKKKKWWWWK..','.KWWAWAAAAAAAAAAWAAWWK.','.KWAAAAKAAAAAAKAAAAWK.','KWWAAAAAAAAAAAAAAAAWWK','KWWAAKAAAAAAAAAAKAAWWK','KWWAAAAAAAAAAAAAAAAWWK','.KWAAAKAAAAAAKAAAWWK.','.KWWAAAAAAAAAAAAAWWK..','..KWWAAAAAAAAAAAWWK...','..KWWWWKKKKKKKWWWWK...','...KWWWWWWWWWWWWWWK....','....KKKKKKKKKKKKKK.....'],
+    ['........................','.....KK..........KK.....','....KWWK........KWWK....','...KWWWWK......KWWWWK...','...KWWWWKKKKKKKWWWWK...','..KWWAWAAAAAAAWAAWWK...','..KWAAAKAAAAAAKAAAWK...','.KWWAAAAAAAAAAAAAAWWK..','.KWWAAKAAAAAAAAKAAWWK..','.KWWAAAAAAAAAAAAAAWWK..','..KWAAAKAAAAKAAWWK....','..KWWAAAAAAAAAAAWWK....','...KWWAAAAAAAAWWK......','...KWWWWKKKKKWWWWK.....','....KWWWWWWWWWWK.......','.....KKKKKKKKKK........']],
+  archer:[
+    ['..............','...KKKKKKKK...','..KAAAAAAAAK..','..KAKAAKAAK..','..KAAAAAAAAK..','...KAAKKAAK...','....KAAAAK....','..WK..KAAK....','.KWWK.KAAK....','.KWKWKAAAAK...','.KWWK.KAAK....','..WK..KAAK....','......KAAK....','......KA.AK...','......KA.AK...','......KK.KK...'],
+    ['..............','...KKKKKKKK...','..KAAAAAAAAK..','..KAAKAAKAAK..','..KAAAAAAAAK..','...KAAKKAAK...','....KAAAAK....','..WK.KAAK.....','.KWWKKAAK.....','.KWKWKAAAAK...','.KWWKKAAK.....','..WK.KAAK.....','......KAAK....','.....KA..AK...','.....KA..AK...','.....KK..KK...']],
+  king:[
+    ['..Y..Y..Y.....','.KYKYKYKYK....','...KKKKKKKK...','..KGGGGGGGGK..','.KGGLLLLLLGGK.','KGGLGGGGGGLGK.','KGLAKGGGGKALK.','KGGLGGGGGGLGK.','.KGGLLLLLLGGK.','..KGGGGGGGGK..','...KKKKKKKK...','..............'],
+    ['.....Y...Y....','..KYKYKYKYK...','...KKKKKKKK...','..KGGGGGGGGK..','.KGGLLLLLLGGK.','KGGLGGGGGGLGK.','KGLGGKGGKGGLK.','KLLGGGGGGGGLK.','..KGGLLLLGGK..','...KKKKKKKK...','..............','..............']],
+  swarm:[
+    ['..................','.K....KAAAACK.....','.KCK.KAAAAAAK.....','KCCKCKAAKKAAK.....','.KCCKAAKAAKAAK....','..K.KAAKKAAK......','...K..KAAAAK......','.......KAAK.......','..................','..................'],
+    ['..................','.......KAAK.......','.KK...KAAAAK..KK..','KCCKKAAKKAAKKCCK..','.KCKAAKAAKAAKCK...','..KKAAK..KAAKK....','...K..KAAK..K.....','......K..K........','..................','..................']],
+  knight:[
+    ['..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.','KAAKAAKKAAKAAK','KAAAAAAAAAAAAK','KAAAAAAAAAAAAK','KAAKAAAAKAAAKK','.KAWAAAAAWAAK.','.KAWAAAAAWAAK.','.KAAAAAAAAAAK.','..KAKKAKKAKK..','...K..K..K....','..............'],
+    ['..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.','KAAAAAAAAAAAAK','KAKAAKKAAKAKA.','KAAAAAAAAAAAAK','KAAKAAAAKAAAKK','..KAWAAAAWAAK.','...KAAAAAAAK..','.KAAAAAAAAAAK.','..K..K..K..K..','...K..K..K....','..............']]
+};
+var NEW_ENEMY_GRIDS = {
+  archer:['..............','...KKKKKKKK...','..KAAAAAAAAK..','..KAKAAAKAAK..','..KAAAAAAAAK..','...KAAAAAAK...','....KKAAKK....','..WK..KAAK....','.KWWK.KAAK....','.KWKWKAAAAK...','.KWWK.KAAK....','..WK..KAAK....','......KAAK....','......KA.AK...','......KA.AK...','......KK.KK...','..............','..............'],
+  king:['..Y..Y..Y.....','.KYKYKYKYK....','...KKKKKKKK...','..KGGGGGGGGK..','.KGGLLLLLLGGK.','KGGLGGGGGGLGK.','KGLAKGGGGKALK.','KGGLGGGGGGLGK.','.KGGLLLLLLGGK.','..KGGGGGGGGK..','...KKKKKKKK...','..............'],
+  swarm:['..................','.K....KAAAACK.....','.KCK.KAAAAAAK.....','KCCKCKAAKKAAK.....','.KCCKAAKAAKAAK....','..K.KAAKKAAK......','...K..KAAAAK......','.......KAAK.......','..................','..................'],
+  knight:['..............','....KKKKKK....','..KKAAAAAAKK..','.KAAAAAAAAAAK.','KAAKAAKKAAKAAK','KAAAAAAAAAAAAK','KAAAAAAAAAAAAK','KAAKAAAAKAAAKK','.KAWAAAAAWAAK.','.KAWAAAAAWAAK.','.KAAAAAAAAAAK.','..KAKKAKKAKK..','...K..K..K....','..............','..............','..............']
+};
+function normGrid(g){
+  var w=0;
+  for(var i=0;i<g.length;i++) w=Math.max(w,g[i].length);
+  for(var i=0;i<g.length;i++) while(g[i].length<w) g[i]+='.';
+  return g;
+}
+var ALL_GRIDS=[HERO_BODY,HERO_BODY_B,HERO_HAIR,HERO_HAIR_B,HERO_ATTACK_BODY,
+  SLIME_GRID,SLIME_NEW,SLIME_FLAT,BAT_GRID,BAT_NEW,BAT_UP,SKELETON_GRID,
+  SHROOM_GRID,GHOST_GRID,GHOST_WAVE,ARMOR_SLIME_GRID,FROST_BAT_GRID,
+  KNIFE_GRID,FIRE_GRID,BOLT_GRID,ORB_GRID,ARC_GRID,GEM_GRID,CHEST_GRID,
+  POISON_GRID,ICE_GRID,METEOR_GRID];
+Object.keys(ICON_GRIDS).forEach(function(k){ ALL_GRIDS.push(ICON_GRIDS[k]); });
+Object.keys(ITEM_GRIDS).forEach(function(k){ ALL_GRIDS.push(ITEM_GRIDS[k]); });
+Object.keys(OBJECT_GRIDS).forEach(function(k){ ALL_GRIDS.push(OBJECT_GRIDS[k]); });
+Object.keys(DECOR_GRIDS).forEach(function(k){ ALL_GRIDS.push(DECOR_GRIDS[k]); });
+TREE_GRIDS.forEach(normGrid);
+Object.keys(NEW_ENEMY_GRIDS).forEach(function(k){ ALL_GRIDS.push(normGrid(NEW_ENEMY_GRIDS[k])); });
+Object.keys(ENEMY_FRAMES).forEach(function(k){ ENEMY_FRAMES[k].forEach(normGrid); });
+ALL_GRIDS.forEach(normGrid);
+var ENEMY_TYPES=[
+  {id:'slime',name:'SLIME',grid:SLIME_NEW,anim:SLIME,hp:4,speed:22,dmg:1,xp:1,r:6,sfx:'slime'},
+  {id:'bat',name:'BAT',grid:BAT_NEW,anim:BAT_WING,hp:3,speed:36,dmg:1,xp:1,r:6,sfx:'bat'},
+  {id:'skeleton',name:'SKELETON',grid:SKELETON_GRID,anim:BONE_WALK,hp:9,speed:18,dmg:1,xp:2,r:7,sfx:'bone'},
+  {id:'shroom',name:'MUSHROOM',grid:SHROOM_GRID,anim:SHROOM_HOP,hp:12,speed:12,dmg:2,xp:3,r:7,sfx:'shroom'},
+  {id:'ghost',name:'GHOST',grid:GHOST_GRID,anim:GHOST_FLOAT,hp:7,speed:26,dmg:1,xp:2,r:7,sfx:'wisp'},
+  {id:'armor',name:'ARMOR SLIME',grid:ARMOR_SLIME_GRID,anim:SLIME,hp:16,speed:15,dmg:2,xp:4,r:8,sfx:'armor'},
+  {id:'frost',name:'FROST BAT',grid:BAT_NEW,anim:BAT_WING,hp:8,speed:42,dmg:2,xp:3,r:7,sfx:'frost'},
+  {id:'archer',name:'BONE ARCHER',grid:NEW_ENEMY_GRIDS.archer,anim:BONE_WALK,hp:12,speed:20,dmg:2,xp:4,r:7,sfx:'bone'},
+  {id:'king',name:'SLIME KING',grid:NEW_ENEMY_GRIDS.king,anim:SLIME,hp:34,speed:14,dmg:3,xp:10,r:10,sfx:'slime'},
+  {id:'swarm',name:'BAT SWARM',grid:NEW_ENEMY_GRIDS.swarm,anim:BAT_WING,hp:5,speed:52,dmg:1,xp:2,r:5,sfx:'bat'},
+  {id:'knight',name:'GHOST KNIGHT',grid:NEW_ENEMY_GRIDS.knight,anim:GHOST_FLOAT,hp:22,speed:24,dmg:3,xp:6,r:9,sfx:'wisp'},
+  {id:'boss',name:'GARGOYLE',grid:null,anim:SLIME,hp:50,speed:16,dmg:2,xp:30,r:12,sfx:'roar'}
+];
+var WEAPONS=[
+  {id:'arc',name:'LANTERN ARC',max:5,cd:[0.62,0.56,0.50,0.45,0.40],dmg:[3,4,5,7,9]},
+  {id:'knife',name:'BLADE',max:5,cd:[1.10,0.95,0.82,0.70,0.60],dmg:[3,4,5,6,8]},
+  {id:'fire',name:'FIREBALL',max:5,cd:[1.45,1.25,1.10,0.95,0.82],dmg:[5,7,9,12,16]},
+  {id:'thunder',name:'THUNDER',max:5,cd:[2.20,1.95,1.70,1.50,1.30],dmg:[7,10,14,19,25]},
+  {id:'aura',name:'HALO',max:5,cd:[0.90,0.82,0.74,0.66,0.58],dmg:[2,3,4,5,7]},
+  {id:'poison',name:'VENOM',max:5,cd:[1.60,1.42,1.25,1.10,0.95],dmg:[2,3,4,6,8]},
+  {id:'ice',name:'FROST',max:5,cd:[1.30,1.15,1.02,0.90,0.80],dmg:[4,6,8,11,15]},
+  {id:'meteor',name:'METEOR',max:5,cd:[2.60,2.30,2.05,1.80,1.60],dmg:[9,13,18,24,32]}
+];
+var PASSIVES=[
+  {id:'damage',name:'DAMAGE',desc:'+15% ALL DMG'},
+  {id:'speed',name:'SPEED',desc:'+8% MOVE'},
+  {id:'area',name:'AREA',desc:'+10% SIZE'},
+  {id:'cooldown',name:'HASTE',desc:'-8% COOLDOWN'},
+  {id:'pickup',name:'MAGNET',desc:'+12% PICKUP'},
+  {id:'armor',name:'ARMOR',desc:'+1 ARMOR'},
+  {id:'regen',name:'REGEN',desc:'+0.2 HP/S'},
+  {id:'luck',name:'LUCK',desc:'+BETTER CARDS'},
+  {id:'crit',name:'CRIT',desc:'+6% CRIT CHANCE'},
+  {id:'critDmg',name:'CRIT DMG',desc:'+25% CRIT POWER'},
+  {id:'maxHp',name:'VITALITY',desc:'+2 MAX HP'},
+  {id:'thorns',name:'THORNS',desc:'+1 REFLECT'},
+  {id:'projSpeed',name:'VELOCITY',desc:'+12% SHOT SPEED'},
+  {id:'expGain',name:'WISDOM',desc:'+15% XP GAIN'}
+];
+var ITEM_TYPES=[
+  {id:'heart',name:'HEART',weight:26},
+  {id:'magnet',name:'MAGNET',weight:18},
+  {id:'shield',name:'SHIELD',weight:16},
+  {id:'coin',name:'COIN',weight:22},
+  {id:'potion',name:'POTION',weight:10},
+  {id:'bomb',name:'BOMB',weight:8},
+  {id:'key',name:'KEY',weight:6},
+  {id:'gem',name:'GEM',weight:8},
+  {id:'meat',name:'MEAT',weight:6},
+  {id:'boots',name:'BOOTS',weight:4}
+];
+var ITEM_TOTAL=124;
+var SEASON_GROUND=[
+ {base:PALETTE.moss,dark:PALETTE.mossD,light:PALETTE.mossL,path:PALETTE.stone,pathDark:PALETTE.greyD,water:PALETTE.lake,waterDark:PALETTE.lakeD,waterLight:PALETTE.lakeL,flower:PALETTE.gold,accent:PALETTE.leaf},
+ {base:PALETTE.moss,dark:PALETTE.mossD,light:PALETTE.wood,path:PALETTE.wood,pathDark:PALETTE.woodD,water:PALETTE.lake,waterDark:PALETTE.lakeD,waterLight:PALETTE.lakeL,flower:PALETTE.gold,accent:PALETTE.wood},
+ {base:PALETTE.woodD,dark:PALETTE.woodD,light:PALETTE.wood,path:PALETTE.stone,pathDark:PALETTE.greyD,water:PALETTE.lakeD,waterDark:PALETTE.lakeD,waterLight:PALETTE.lake,flower:PALETTE.gold,accent:PALETTE.wood},
+ {base:PALETTE.greyL,dark:PALETTE.grey,light:PALETTE.greyL,path:PALETTE.greyL,pathDark:PALETTE.greyD,water:PALETTE.lakeL,waterDark:PALETTE.lake,waterLight:PALETTE.greyL,flower:PALETTE.leaf,accent:PALETTE.greyL}
+];
+var SEASONS=['SPRING','SUMMER','AUTUMN','WINTER'];
+var SEASON_TINT=[
+  'rgba(143,176,131,0.05)','rgba(232,184,75,0.055)',
+  'rgba(201,155,99,0.07)','rgba(125,178,187,0.09)'
+];
+var SEASON_PARTICLE=[PALETTE.leaf,PALETTE.gold,PALETTE.woodL,PALETTE.greyL];
+
+/* ===== 10. 状态 ===== */
+var playing=false,paused=false,labMode=false,over=false,win=false,sessionStarted=false,levelUp=false,endShown=false;
+var player,enemies,gems,chests,projectiles,effects,particles,floaters,items,objects;
+var camera={x:0,y:0},shake=0,hitstop=0,flash=0,timeScale=1;
+var keys={},lightCv=null,lctx=null,reduceMotion=false,debugGod=false,renderScale=1;
+var gameTime=0,kills=0,spawnTimer=0,seasonFxTimer=0,bossSpawned=false;
+var upgradeCards=[],chestTimer=0,frameCount=0,animFrame=0,labFrame=0,lastTime=0,acc=0;
+
+function makePlayer(){
+  return {x:WORLD_W/2,y:WORLD_H/2,r:4,hp:8,maxHp:8,facing:1,inv:0,hurtT:0,dashT:0,dashCd:0,
+    level:1,xp:0,xpNext:4,speed:82,damageMul:1,areaMul:1,cdMul:1,pickupMul:1,armor:0,regen:0,luck:0,
+    crit:0,critDmg:1.5,thorns:0,projSpeed:1,expGain:1,
+    weapons:{arc:1},passives:{},timers:{},walkFrame:0};
+}
+function startGame(){
+  seedValue=Math.max(1,Math.floor(Number(document.getElementById('seed').value)||20261127))>>>0;
+  rng=mulberry32(seedValue);
+  buildWorld(seedValue);
+  player=makePlayer();
+  enemies=[];gems=[];chests=[];projectiles=[];effects=[];particles=[];floaters=[];items=[];objects=[];
+  for(var oi=0;oi<24;oi++){
+    var ox=30+Math.floor(rng()*(WORLD_W-60)),oy=30+Math.floor(rng()*(WORLD_H-60));
+    if(isWaterAt(ox,oy)) continue;
+    objects.push({x:ox,y:oy,type:OBJECT_TYPES[Math.floor(rng()*OBJECT_TYPES.length)],t:rng()*8,used:false});
+  }
+  camera.x=player.x-W/2; camera.y=player.y-H/2;
+  gameTime=0;kills=0;spawnTimer=0.8;seasonFxTimer=0;bossSpawned=false;
+  shake=0;hitstop=0;flash=0;timeScale=1;over=false;win=false;paused=false;labMode=false;levelUp=false;
+  chestTimer=0;stepIndex=0;endShown=false;
+  if(audioReady) nextNoteTime=AC.currentTime+0.1;
+  setMusicState('calm');
+  playing=true;sessionStarted=true;
+  document.getElementById('overlay').classList.add('hidden');
+  resumeAudio();sfx('menu');
+}
+function addParticle(x,y,c,vx,vy,life){
+  if(reduceMotion&&particles.length>8) return;
+  particles.push({x:x,y:y,c:c,vx:vx,vy:vy,life:life,max:life});
+}
+function addFloater(x,y,text,c){ floaters.push({x:x,y:y,text:text,c:c,life:0.6}); }
+function burst(x,y,c,n){
+  for(var i=0;i<n;i++) addParticle(x,y,c,jr(70),jr(70)-20,0.3+rng()*0.3);
+}
+
+/* ===== 11. 输入 ===== */
+var KEYMAP={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'dash',ShiftLeft:'dash',ShiftRight:'dash',KeyK:'dash'};
+window.addEventListener('keydown',function(e){
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].indexOf(e.code)>=0) e.preventDefault();
+  resumeAudio();
+  if(e.code==='KeyG'){ toggleLab(); return; }
+  if(e.code==='KeyM'){ toggleMute(); return; }
+  if(labMode) return;
+  if(levelUp){
+    if(e.code==='Digit1') pickCard(0);
+    if(e.code==='Digit2') pickCard(1);
+    if(e.code==='Digit3') pickCard(2);
+    return;
+  }
+  if(e.code==='KeyP'||e.code==='Escape'){
+    if(playing&&!over&&!win){
+      if(paused){ paused=false; document.getElementById('overlay').classList.add('hidden'); }
+      else { paused=true; showPanel('paused'); }
+    }
+    return;
+  }
+  if(e.code==='KeyR'){ startGame(); return; }
+  var k=KEYMAP[e.code]; if(k) keys[k]=true;
+});
+window.addEventListener('keyup',function(e){ var k=KEYMAP[e.code]; if(k) keys[k]=false; });
+window.addEventListener('blur',function(){ keys={}; });
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){ keys={}; if(playing&&!paused&&!over&&!win&&!labMode&&!levelUp){ paused=true; showPanel('paused'); } }
+});
+document.querySelectorAll('#touch button').forEach(function(b){
+  var k=b.getAttribute('data-key');
+  b.addEventListener('pointerdown',function(e){ e.preventDefault(); resumeAudio(); keys[k]=true; });
+  b.addEventListener('pointerup',function(e){ e.preventDefault(); keys[k]=false; });
+  b.addEventListener('pointercancel',function(){ keys[k]=false; });
+});
+cv.addEventListener('click',function(e){
+  if(over||win){
+    var er=cv.getBoundingClientRect();
+    var ex=(e.clientX-er.left)*W/er.width, ey=(e.clientY-er.top)*H/er.height;
+    if(ex>=40&&ex<=150&&ey>=150&&ey<=166) startGame();
+    else if(ex>=170&&ex<=280&&ey>=150&&ey<=166) goMenu();
+    return;
+  }
+  if(labMode){
+    var lr=cv.getBoundingClientRect();
+    var lx=(e.clientX-lr.left)*W/lr.width, ly=(e.clientY-lr.top)*H/lr.height;
+    if(lx>=212&&lx<=312&&ly>=158&&ly<=174) closeLabPanel();
+    return;
+  }
+  if(!levelUp) return;
+  var r=cv.getBoundingClientRect();
+  var x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height;
+  for(var i=0;i<3;i++){ var cx=20+i*96; if(x>=cx&&x<=cx+88&&y>=52&&y<=156){ pickCard(i); break; } }
+});
+function toggleMute(){
+  muted=!muted;
+  if(masterGain) masterGain.gain.setTargetAtTime(muted?0:0.72,AC.currentTime,0.01);
+  document.getElementById('muteBtn').textContent='声音：'+(muted?'关':'开');
+}
+function toggleMotion(){
+  reduceMotion=!reduceMotion;
+  document.getElementById('motionBtn').textContent='动效：'+(reduceMotion?'减弱':'完整');
+}
+function closeLabPanel(){
+  labMode=false;
+  document.getElementById('overlay').classList.add('hidden');
+  if(!sessionStarted){ startGame(); return; }
+  if(over){ showEnd('over'); return; }
+  if(win){ showEnd('win'); return; }
+  if(paused){ showPanel('paused'); return; }
+}
+function toggleLab(){
+  if(over||win||levelUp) return;
+  if(labMode){ closeLabPanel(); return; }
+  labMode=true;
+  document.getElementById('overlay').classList.add('hidden');
+}
+function showEnd(kind){ endShown=true; }
+function goMenu(){
+  playing=false;over=false;win=false;paused=false;labMode=false;levelUp=false;endShown=false;keys={};
+  showPanel('title');
+}
+function showPanel(kind){
+  var el=document.getElementById('overlay'),p=document.getElementById('panel');
+  el.classList.remove('hidden');
+  if(kind==='title') p.innerHTML='<h1>雾 灯 守 卫 · 幸 存 者</h1><h2>LANTERN SURVIVOR</h2><p>四季与昼夜流转，影子会越来越多。<br>自动挥灯，拾取光晶，打开宝箱选择词条，活到黎明。</p><label for="seed">种子 SEED</label><input id="seed" value="'+seedValue+'" inputmode="numeric" maxlength="10"><div class="row"><button id="startBtn">开始守夜</button><button id="labBtn" class="alt">审美实验室</button></div>';
+  if(kind==='paused') p.innerHTML='<h1>暂 停</h1><p>四季仍在等你。</p><div class="row"><button id="resumeBtn">继续</button><button id="restartBtn" class="alt">重开</button><button id="menuBtn" class="alt">主菜单</button></div>';
+  else if(kind==='over') p.innerHTML='<h1>灯 灭 了</h1><p>存活 '+Math.floor(gameTime)+'s · 击杀 '+kills+' · 等级 '+player.level+' · 种子 '+seedValue+'</p><div class="row"><button id="restartBtn">再来一次</button></div>';
+  else if(kind==='win') p.innerHTML='<h1>黎 明</h1><p>你守住了整个四季。<br>存活 '+Math.floor(gameTime)+'s · 击杀 '+kills+' · 等级 '+player.level+'</p><div class="row"><button id="restartBtn">再守一夜</button></div>';
+  else if(kind==='lab') p.innerHTML='<h1>审美实验室</h1><p>画布内并排展示色板、圆头角色与头发、6 种怪物帧、武器贴图、昼夜四季参数。<br>按 G 返回 · 数字键 1–8 逐帧</p><div class="row"><button id="closeLab">返回游戏</button></div>';
+  p.querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click',function(){
+      var id=b.id;
+      if(id==='resumeBtn'){ el.classList.add('hidden'); paused=false; labMode=false; }
+      if(id==='closeLab') closeLabPanel();
+      if(id==='restartBtn'){ el.classList.add('hidden'); startGame(); }
+      if(id==='menuBtn') goMenu();
+      if(id==='startBtn'){ resumeAudio(); startGame(); }
+      if(id==='labBtn'){ resumeAudio(); toggleLab(); }
+    });
+  });
+}
+document.getElementById('startBtn').addEventListener('click',function(){ resumeAudio(); startGame(); });
+document.getElementById('labBtn').addEventListener('click',function(){ resumeAudio(); toggleLab(); });
+document.getElementById('muteBtn').addEventListener('click',function(){ resumeAudio(); toggleMute(); });
+document.getElementById('motionBtn').addEventListener('click',toggleMotion);
+
+/* ===== 12. 敌人 / 武器逻辑 ===== */
+function spawnEnemy(type,x,y){
+  var cfg=ENEMY_TYPES.filter(function(t){return t.id===type;})[0];
+  if(!cfg) return;
+  var scale=1+gameTime/90;
+  if(cfg.id==='boss') scale=Math.min(scale,1.8);
+  var gr=cfg.grid?Math.max(2,Math.floor(Math.min(cfg.grid[0].length,cfg.grid.length)/3)):7;
+  enemies.push({cfg:cfg,x:x,y:y,hp:Math.ceil(cfg.hp*scale),maxHp:Math.ceil(cfg.hp*scale),
+    r:gr,flash:0,knock:0,t:Math.floor(rng()*8),phase:rng()<0.8?1:-1});
+  if(cfg.id!=='boss') sfx(cfg.sfx); else sfx('roar');
+}
+function nearestEnemy(x,y){
+  var best=null,bd=1e9;
+  for(var i=0;i<enemies.length;i++){
+    var e=enemies[i],d=(e.x-x)*(e.x-x)+(e.y-y)*(e.y-y);
+    if(d<bd){ bd=d; best=e; }
+  }
+  return best;
+}
+function weaponLevel(id){ return player.weapons[id]||0; }
+function fireWeapons(dt){
+  for(var wi=0;wi<WEAPONS.length;wi++){
+    var w=WEAPONS[wi],lv=weaponLevel(w.id);
+    if(!lv) continue;
+    player.timers[w.id]=(player.timers[w.id]||0)-dt;
+    if(player.timers[w.id]>0) continue;
+    player.timers[w.id]=w.cd[lv-1]*player.cdMul;
+    var dmg=Math.round(w.dmg[lv-1]*player.damageMul),area=player.areaMul;
+    if(w.id==='arc'){
+      effects.push({type:'arc',life:0.18,max:0.18,x:player.x,y:player.y,facing:player.facing,r:24*area,dmg:dmg,hit:{}});
+      sfx('swing');
+    } else if(w.id==='knife'){
+      var target=nearestEnemy(player.x,player.y);
+      var ang=target?Math.atan2(target.y-player.y,target.x-player.x):(player.facing>0?0:Math.PI);
+      var count=1+Math.floor(lv/2);
+      for(var i=0;i<count;i++){
+        var a=ang+(i-(count-1)/2)*0.22;
+        projectiles.push({type:'knife',x:player.x,y:player.y,vx:Math.cos(a)*150*player.projSpeed,vy:Math.sin(a)*150*player.projSpeed,
+          life:1.4,dmg:dmg,r:4,pierce:1+Math.floor(lv/2),hit:{},trail:[]});
+      }
+      sfx('blade');
+    } else if(w.id==='fire'){
+      var t2=nearestEnemy(player.x,player.y);
+      var a2=t2?Math.atan2(t2.y-player.y,t2.x-player.x):(player.facing>0?0:Math.PI);
+      projectiles.push({type:'fire',x:player.x,y:player.y,vx:Math.cos(a2)*105*player.projSpeed,vy:Math.sin(a2)*105*player.projSpeed,
+        life:2.2,dmg:dmg,r:5+lv,pierce:1,hit:{},trail:[],level:lv});
+      sfx('fire');
+    } else if(w.id==='thunder'){
+      var t3=nearestEnemy(player.x,player.y);
+      if(t3){
+        effects.push({type:'thunder',life:0.26,max:0.26,x:t3.x,y:t3.y,chain:1+Math.floor(lv/2),dmg:dmg,hit:{}});
+        sfx('thunder');
+      }
+    } else if(w.id==='aura'){
+      effects.push({type:'aura',life:0.9,max:0.9,x:player.x,y:player.y,count:1+lv,dmg:dmg,hit:{},r:(20+lv*3)*area});
+      sfx('pulse');
+    } else if(w.id==='poison'){
+      var tp=nearestEnemy(player.x,player.y);
+      var ap=tp?Math.atan2(tp.y-player.y,tp.x-player.x):0;
+      for(var pi2=0;pi2<1+Math.floor(lv/2);pi2++){
+        var aa=ap+(pi2-Math.floor(lv/2)/2)*0.4;
+        projectiles.push({type:'poison',x:player.x,y:player.y,vx:Math.cos(aa)*78*player.projSpeed,vy:Math.sin(aa)*78*player.projSpeed,
+          life:1.9,dmg:dmg,r:7+lv,pierce:2+lv,hit:{},trail:[]});
+      }
+      sfx('poison');
+    } else if(w.id==='ice'){
+      var ti=nearestEnemy(player.x,player.y);
+      var ai=ti?Math.atan2(ti.y-player.y,ti.x-player.x):0;
+      projectiles.push({type:'ice',x:player.x,y:player.y,vx:Math.cos(ai)*185*player.projSpeed,vy:Math.sin(ai)*185*player.projSpeed,
+        life:1.5,dmg:dmg,r:4+lv,pierce:2,hit:{},trail:[]});
+      sfx('ice');
+    } else if(w.id==='meteor'){
+      var tm=nearestEnemy(player.x,player.y);
+      if(tm){
+        effects.push({type:'meteor',life:0.45,max:0.45,x:tm.x,y:tm.y,r:24+lv*5,dmg:dmg,hit:{},level:lv});
+        sfx('meteor');
+      }
+    }
+  }
+}
+function damageEnemy(e,dmg){
+  var crit=rng()<player.crit;
+  dmg=Math.max(1,Math.round(dmg*(crit?player.critDmg:1)));
+  e.hp-=dmg; e.flash=2; e.knock+=player.facing*40;
+  burst(e.x,e.y,PALETTE.gold,4);
+  if(e.hp<=0){
+    kills++;
+    gems.push({x:e.x,y:e.y,t:rng()*6,value:e.cfg.xp});
+    if(rng()<0.12){
+      var roll=rng()*ITEM_TOTAL,sum=0,pickId='coin';
+      for(var q=0;q<ITEM_TYPES.length;q++){ sum+=ITEM_TYPES[q].weight; if(roll<=sum){ pickId=ITEM_TYPES[q].id; break; } }
+      items.push({x:e.x+4,y:e.y+4,type:pickId,t:0});
+    }
+    burst(e.x,e.y,e.cfg.id==='ghost'?PALETTE.lakeL:PALETTE.leaf,8);
+    if(e.cfg.id==='boss'){
+      win=true;playing=false;setMusicState('calm');sfx('win');showEnd('win');
+    }
+    var idx=enemies.indexOf(e); if(idx>=0) enemies.splice(idx,1);
+  }
+}
+function collectGem(g){
+  player.xp+=Math.ceil(g.value*player.expGain);
+  sfx('gem');
+  if(player.xp>=player.xpNext){
+    player.xp-=player.xpNext;
+    player.level++;
+    player.xpNext=Math.round(player.xpNext*1.5+2);
+    chests.push({x:player.x,y:player.y,t:0,open:0,opened:false});
+    sfx('levelup');
+    addFloater(player.x,player.y-14,'LEVEL '+player.level,PALETTE.gold);
+  }
+}
+function applyObject(o){
+  sfx('item');
+  if(o.type==='well') player.hp=Math.min(player.maxHp,player.hp+2);
+  else if(o.type==='altar') player.xp+=8;
+  else if(o.type==='statue') player.inv=Math.max(player.inv,3);
+  else if(o.type==='lamp') player.areaMul+=0.05;
+  else if(o.type==='sign') player.xp+=2;
+  else if(o.type==='trap'){ player.hp-=2; addFloater(player.x,player.y-14,'-2',PALETTE.danger); }
+  else if(o.type==='barrel'){ var ids=['heart','magnet','coin','gem','potion']; applyItem(ids[Math.floor(rng()*ids.length)]); }
+  else if(o.type==='crystal') player.xp+=5;
+  burst(o.x,o.y,PALETTE.gold,8);
+  addFloater(o.x,o.y-12,o.type.toUpperCase(),PALETTE.leaf);
+}
+function applyItem(type){
+  sfx('item');
+  if(type==='heart') player.hp=Math.min(player.maxHp,player.hp+1);
+  else if(type==='magnet'){ for(var i=0;i<gems.length;i++){ gems[i].x=player.x+jr(8); gems[i].y=player.y+jr(8); } }
+  else if(type==='shield') player.inv=Math.max(player.inv,2.5);
+  else if(type==='coin') player.xp+=3;
+  else if(type==='potion') player.hp=Math.min(player.maxHp,player.hp+2);
+  else if(type==='key') chests.push({x:player.x+6,y:player.y+6,t:0,open:0,opened:false});
+  else if(type==='gem') player.xp+=5;
+  else if(type==='meat') player.hp=Math.min(player.maxHp,player.hp+3);
+  else if(type==='boots') player.speed*=1.05;
+  else if(type==='bomb'){
+    for(var j=enemies.length-1;j>=0;j--){
+      if(Math.hypot(enemies[j].x-player.x,enemies[j].y-player.y)<64) damageEnemy(enemies[j],9);
+    }
+    burst(player.x,player.y,PALETTE.danger,16);
+  }
+  addFloater(player.x,player.y-14,type.toUpperCase(),PALETTE.gold);
+}
+function rollCards(){
+  var pool=[];
+  WEAPONS.forEach(function(w){
+    var lv=weaponLevel(w.id);
+    if(lv<w.max) pool.push({kind:'weapon',id:w.id,name:w.name,level:lv+1,desc:'LV '+lv+' -> '+(lv+1)});
+  });
+  PASSIVES.forEach(function(p){
+    var lv=player.passives[p.id]||0;
+    if(lv<5) pool.push({kind:'passive',id:p.id,name:p.name,level:lv+1,desc:p.desc});
+  });
+  if(pool.length<3) pool.push({kind:'passive',id:'luck',name:'LUCK',level:1,desc:'+1 XP'});
+  var out=[];
+  while(out.length<3&&pool.length){
+    var idx=Math.floor(rng()*pool.length);
+    out.push(pool.splice(idx,1)[0]);
+  }
+  return out;
+}
+function pickCard(i){
+  if(!levelUp||!upgradeCards[i]) return;
+  var c=upgradeCards[i];
+  if(c.kind==='weapon'){
+    player.weapons[c.id]=Math.min(5,(player.weapons[c.id]||0)+1);
+    player.timers[c.id]=0;
+  } else {
+    player.passives[c.id]=(player.passives[c.id]||0)+1;
+    if(c.id==='damage') player.damageMul+=0.12;
+    if(c.id==='speed') player.speed*=1.08;
+    if(c.id==='area') player.areaMul+=0.10;
+    if(c.id==='cooldown') player.cdMul*=0.92;
+    if(c.id==='pickup') player.pickupMul+=0.12;
+    if(c.id==='armor') player.armor+=1;
+    if(c.id==='regen') player.regen+=0.2;
+    if(c.id==='luck') player.luck+=1;
+    if(c.id==='crit') player.crit+=0.06;
+    if(c.id==='critDmg') player.critDmg+=0.25;
+    if(c.id==='maxHp'){ player.maxHp+=2; player.hp+=2; }
+    if(c.id==='thorns') player.thorns+=1;
+    if(c.id==='projSpeed') player.projSpeed+=0.12;
+    if(c.id==='expGain') player.expGain+=0.15;
+  }
+  levelUp=false;upgradeCards=[];
+  sfx('select');
+}
+
+/* ===== 13. 更新 ===== */
+function update(dt){
+  if(!playing||paused||labMode||levelUp) return;
+  if(hitstop>0){ hitstop-=dt; return; }
+  dt*=timeScale;
+  frameCount++; animFrame=Math.floor(frameCount/7)%8;
+  gameTime+=dt;
+  scheduleMusic();
+  var season=Math.floor(gameTime/48)%4;
+  var night=(gameTime%36)>20;
+  setMusicState(night||season===3?'night':'calm');
+  if(bossSpawned===false&&gameTime>=150){
+    bossSpawned=true;
+    spawnEnemy('boss',player.x+70,player.y-50);
+    setMusicState('boss');
+  }
+  if(gameTime>=192&&!win){
+    win=true;playing=false;setMusicState('calm');sfx('win');showEnd('win');return;
+  }
+  var mx=(keys.right?1:0)-(keys.left?1:0),my=(keys.down?1:0)-(keys.up?1:0);
+  if(mx||my) player.facing=mx>0?1:mx<0?-1:player.facing;
+  var len=Math.hypot(mx,my)||1;
+  var sp=player.speed*(player.dashT>0?2.5:1);
+  var nx=player.x+mx/len*sp*dt,ny=player.y+my/len*sp*dt;
+  nx=Math.max(16,Math.min(WORLD_W-16,nx));ny=Math.max(16,Math.min(WORLD_H-18,ny));
+  if(!isWaterAt(nx,player.y)) player.x=nx;
+  if(!isWaterAt(player.x,ny)) player.y=ny;
+  if(keys.dash&&player.dashCd<=0){ player.dashCd=1.6;player.dashT=0.16;player.inv=0.25;sfx('dash'); }
+  player.dashT=Math.max(0,player.dashT-dt);
+  player.dashCd=Math.max(0,player.dashCd-dt);
+  player.inv=Math.max(0,player.inv-dt);
+  player.hurtT=Math.max(0,player.hurtT-dt);
+  if((mx||my)&&Math.floor(frameCount/9)!==Math.floor((frameCount-1)/9)) sfx('step');
+  if(player.regen>0) player.hp=Math.min(player.maxHp,player.hp+player.regen*dt);
+  fireWeapons(dt);
+
+  spawnTimer-=dt;
+  var target=Math.floor(5+gameTime*0.50);
+  if(gameTime>120) target+=Math.floor((gameTime-120)*0.45);
+  target=Math.min(180,target);
+  if(spawnTimer<=0&&enemies.length<target){
+    var batch=Math.min(4,target-enemies.length);
+    spawnTimer=Math.max(0.08,0.34-gameTime*0.0015);
+    var avail=gameTime>150?12:gameTime>125?11:gameTime>100?10:gameTime>80?9:gameTime>60?8:gameTime>44?6:gameTime>28?4:gameTime>14?3:gameTime>6?2:1;
+    for(var bi=0;bi<batch;bi++){
+      var type=ENEMY_TYPES[Math.floor(rng()*avail)].id;
+      var edge=Math.floor(rng()*4),ex,ey;
+      if(edge===0){ ex=player.x+jr(100);ey=player.y-88; }
+      else if(edge===1){ ex=player.x+jr(100);ey=player.y+88; }
+      else if(edge===2){ ex=player.x-140;ey=player.y+jr(80); }
+      else { ex=player.x+140;ey=player.y+jr(80); }
+      ex=Math.max(16,Math.min(WORLD_W-16,ex));ey=Math.max(16,Math.min(WORLD_H-16,ey));
+      spawnEnemy(type,ex,ey);
+    }
+  }
+  seasonFxTimer-=dt;
+  if(seasonFxTimer<=0){
+    seasonFxTimer=0.28;
+    var px=camera.x+rng()*W,py=camera.y+rng()*H;
+    addParticle(px,py,SEASON_PARTICLE[season],jr(8),8+rng()*12,1.6);
+  }
+
+  for(var i=enemies.length-1;i>=0;i--){
+    var e=enemies[i];
+    e.t=(e.t+dt*10)%8; e.flash=Math.max(0,e.flash-1);
+    var dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1;
+    var slowMul=e.slow>0?0.45:1;
+    e.x+=(dx/d*e.cfg.speed*slowMul+e.knock)*dt; e.y+=dy/d*e.cfg.speed*slowMul*dt;
+    e.knock*=Math.pow(0.002,dt);
+    e.slow=Math.max(0,(e.slow||0)-dt);
+    e.x=Math.max(10,Math.min(WORLD_W-10,e.x));e.y=Math.max(10,Math.min(WORLD_H-10,e.y));
+    if(d<e.r+player.r&&player.inv<=0&&!debugGod){
+      var taken=Math.max(1,e.cfg.dmg-player.armor);
+      player.hp-=taken;player.inv=1.0;player.hurtT=0.25;
+      if(player.thorns>0) damageEnemy(e,player.thorns);
+      shake=reduceMotion?0:5;flash=2;timeScale=0.4;sfx('hurt');
+      addFloater(player.x,player.y-12,'-'+taken,PALETTE.danger);
+      if(player.hp<=0){ over=true;playing=false;setMusicState('calm');sfx('lose');showEnd('over');return; }
+    }
+  }
+  timeScale+=(1-timeScale)*Math.min(1,dt*6);
+
+  for(var pi=projectiles.length-1;pi>=0;pi--){
+    var p=projectiles[pi];
+    p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    if(p.level>=3) p.trail.push({x:p.x,y:p.y,life:0.24});
+    for(var ti=p.trail.length-1;ti>=0;ti--){ p.trail[ti].life-=dt; if(p.trail[ti].life<=0) p.trail.splice(ti,1); }
+    var hit=false;
+    for(var ei=0;ei<enemies.length;ei++){
+      var en=enemies[ei];
+      if(p.hit[ei]) continue;
+      if(Math.hypot(en.x-p.x,en.y-p.y)<en.r+p.r){
+        p.hit[ei]=1; damageEnemy(en,p.dmg);
+        if(p.type==='ice') en.slow=1.4;
+        if(p.type==='fire'){
+          for(var aj=0;aj<enemies.length;aj++){
+            var e2=enemies[aj];
+            if(Math.hypot(e2.x-p.x,e2.y-p.y)<18+p.level*3) damageEnemy(e2,Math.round(p.dmg*0.6));
+          }
+          burst(p.x,p.y,PALETTE.gold,10+p.level*2);
+        }
+        p.pierce--;
+        if(p.pierce<=0){ hit=true; break; }
+      }
+    }
+    if(hit||p.life<=0) projectiles.splice(pi,1);
+  }
+  for(var fi=effects.length-1;fi>=0;fi--){
+    var ef=effects[fi];
+    ef.life-=dt;
+    if(ef.type==='arc'){
+      for(var ai=0;ai<enemies.length;ai++){
+        var ae=enemies[ai];
+        if(ef.hit[ai]) continue;
+        var ax=ae.x-ef.x,ay=ae.y-ef.y;
+        if(Math.hypot(ax,ay)<ef.r*1.25){
+          ef.hit[ai]=1;damageEnemy(ae,ef.dmg);
+        }
+      }
+    } else if(ef.type==='thunder'){
+      for(var ci=0;ci<enemies.length&&ci<ef.chain;ci++){
+        var ce=enemies[(ci+Math.floor(gameTime*3))%enemies.length];
+        if(ce&&!ef.hit[ce.x|0]){ ef.hit[ce.x|0]=1;damageEnemy(ce,ef.dmg); }
+      }
+    } else if(ef.type==='aura'){
+      for(var ui=0;ui<enemies.length;ui++){
+        var ue=enemies[ui];
+        if(ef.hit[ui]) continue;
+        var ang=ui/ef.count*Math.PI*2+animFrame*0.3;
+        var ox=ef.x+Math.cos(ang)*ef.r,oy=ef.y+Math.sin(ang)*ef.r;
+        if(Math.hypot(ue.x-ox,ue.y-oy)<7){ ef.hit[ui]=1;damageEnemy(ue,ef.dmg); }
+      }
+    } else if(ef.type==='meteor'){
+      for(var mi=0;mi<enemies.length;mi++){
+        var me=enemies[mi];
+        if(ef.hit[mi]||Math.hypot(me.x-ef.x,me.y-ef.y)>ef.r) continue;
+        ef.hit[mi]=1; damageEnemy(me,ef.dmg); burst(me.x,me.y,PALETTE.gold,6);
+      }
+    }
+    if(ef.life<=0) effects.splice(fi,1);
+  }
+  for(var gi=gems.length-1;gi>=0;gi--){
+    var g=gems[gi],gdx=player.x-g.x,gdy=player.y-g.y,gd=Math.hypot(gdx,gdy);
+    if(gd<8+18*player.pickupMul){ collectGem(g);gems.splice(gi,1); }
+    else if(gd<60*player.pickupMul){ g.x+=gdx*dt*2.4;g.y+=gdy*dt*2.4; }
+  }
+  for(var ii=items.length-1;ii>=0;ii--){
+    var it=items[ii]; it.t+=dt;
+    var ix=player.x-it.x,iy=player.y-it.y,idist=Math.hypot(ix,iy);
+    if(idist<10+18*player.pickupMul){ applyItem(it.type); items.splice(ii,1); }
+    else if(idist<55*player.pickupMul){ it.x+=ix*dt*2; it.y+=iy*dt*2; }
+  }
+  for(var oi=0;oi<objects.length;oi++){
+    var ob=objects[oi];ob.t+=dt;
+    if(!ob.used&&Math.hypot(player.x-ob.x,player.y-ob.y)<14){ applyObject(ob); ob.used=true; }
+  }
+  for(var ci=chests.length-1;ci>=0;ci--){
+    var c=chests[ci];c.t+=dt;
+    if(!c.opened&&Math.hypot(player.x-c.x,player.y-c.y)<12){
+      c.opened=true;c.open=0;sfx('chest');burst(c.x,c.y,PALETTE.gold,14);
+    }
+    if(c.opened){
+      c.open+=dt;
+      if(c.open>0.65){
+        upgradeCards=rollCards();levelUp=true;chests.splice(ci,1);
+        addFloater(player.x,player.y-16,'UPGRADE',PALETTE.gold);
+      }
+    }
+  }
+  for(var pa=particles.length-1;pa>=0;pa--){
+    var p2=particles[pa];p2.life-=dt;p2.x+=p2.vx*dt;p2.y+=p2.vy*dt;p2.vx*=0.94;p2.vy*=0.94;
+    if(p2.life<=0) particles.splice(pa,1);
+  }
+  for(var fl=floaters.length-1;fl>=0;fl--){
+    floaters[fl].life-=dt;floaters[fl].y-=dt*14;
+    if(floaters[fl].life<=0) floaters.splice(fl,1);
+  }
+  shake*=Math.pow(0.02,dt);
+  flash=Math.max(0,flash-1);
+  camera.x+=(player.x-W/2-camera.x)*Math.min(1,dt*5);
+  camera.y+=(player.y-H/2-camera.y)*Math.min(1,dt*5);
+  camera.x=Math.round(Math.max(0,Math.min(WORLD_W-W,camera.x)));
+  camera.y=Math.round(Math.max(0,Math.min(WORLD_H-H,camera.y)));
+}
+
+/* ===== 14. 绘制 ===== */
+function drawSeasonTree(g,ox,oy,season){
+  if(season!==1&&season!==2){ drawGrid(g,ox,oy,false,false); return; }
+  var map=season===1
+    ? {G:PALETTE.moss,L:PALETTE.mossD,Y:PALETTE.wood,K:PALETTE.ink,W:PALETTE.woodD}
+    : {G:PALETTE.woodD,P:PALETTE.wood,Y:PALETTE.woodL,K:PALETTE.ink,W:PALETTE.woodD};
+  for(var r=0;r<g.length;r++) for(var c=0;c<g[r].length;c++){
+    var ch=g[r][c];
+    if(ch!=='.') setPx(ox+c,oy+r,map[ch]||PALETTE.woodD);
+  }
+}
+function drawWorld(season,night){
+  var ox=camera.x,oy=camera.y;
+  fillRect(0,0,W,H,PALETTE.shadow);
+  var t0x=Math.floor(ox/TILE),t0y=Math.floor(oy/TILE);
+  var t1x=Math.min(WORLD_W/TILE-1,t0x+Math.ceil(W/TILE)+1);
+  var t1y=Math.min(WORLD_H/TILE-1,t0y+Math.ceil(H/TILE)+1);
+  for(var ty=t0y;ty<=t1y;ty++) for(var tx=t0x;tx<=t1x;tx++)
+    drawTile(tx,ty,world[ty][tx],tx*TILE-ox,ty*TILE-oy,season);
+  var tg=TREE_GRIDS[season||0];
+  for(var i=0;i<10;i++){
+    var wx=((i*151+seedValue%97)%WORLD_W),wy=((i*89+seedValue%53)%WORLD_H);
+    var sx=wx-ox,sy=wy-oy;
+    if(sx<8||sx>W-8||sy<20||sy>H-4) continue;
+    shadowForGrid(tg,sx,sy-15);
+    drawSeasonTree(tg,sx-8,sy-15,season);
+  }
+  for(var i=0;i<26;i++){
+    var dx=((i*197+seedValue%131)%WORLD_W),dy=((i*113+seedValue%71)%WORLD_H);
+    var dsx=dx-ox,dsy=dy-oy;
+    if(dsx<2||dsx>W-8||dsy<2||dsy>H-10) continue;
+    var dkeys=[['blossom','bush','rock','reed','sapling','post'],
+               ['wheat','bush','rock','reed','sapling','post'],
+               ['pumpkin','petal','rock','reed','sapling','post'],
+               ['snowman','snow','rock','pine','sapling','post']][season||0];
+    var dg=DECOR_GRIDS[dkeys[i%6]];
+    drawGrid(dg,dsx-3,dsy-4,false,false);
+  }
+  var shrineX=320-ox,shrineY=196-oy;
+  drawShadow(shrineX+4,shrineY+8,14);
+  drawGrid(CHEST_GRID,shrineX,shrineY,false,false);
+  fillRect(shrineX+2,shrineY-10,2,10,PALETTE.wood);
+  fillRect(shrineX+1,shrineY-12,4,3,PALETTE.gold);
+  setPx(shrineX+2,shrineY-11,PALETTE.leaf);
+}
+function drawHero(x,y,pose,frame,flash){
+  var bob=pose==='idle'?IDLE[frame%8]:BOB[frame%8];
+  var swing=pose==='run'?SWING[frame%8]:0;
+  var f2=(frame%2)===1;
+  var body=pose==='attack'?HERO_ATTACK_BODY:(f2?HERO_BODY_B:HERO_BODY);
+  var hair=f2?HERO_HAIR_B:HERO_HAIR;
+  var oy=y-10+bob;
+  drawGrid(body,x-8,oy,player.facing<0,flash);
+  drawGrid(hair,x-8,oy,player.facing<0,flash);
+  var hs=HAIR_SWAY[frame%8];
+  fillRect(x+(player.facing>0?-10:8),oy+6+hs,2,5,PALETTE.woodD);
+  fillRect(x+(player.facing>0?-9:9),oy+8+hs,1,3,PALETTE.wood);
+  var lx=x+(player.facing>0?12:-15);
+  fillRect(lx,oy+9,1,2,PALETTE.wood);
+  fillRect(lx+(player.facing>0?1:-3),oy+10,3,4,PALETTE.wood);
+  fillRect(lx+(player.facing>0?2:-2),oy+11,1,2,PALETTE.gold);
+  if(pose==='run'&&swing!==0) fillRect(x-1+swing,oy+18,2,1,PALETTE.greyD);
+}
+function drawBoss(e){
+  var sx=Math.round(e.x-camera.x),sy=Math.round(e.y-camera.y),bob=SLIME[Math.floor(e.t)%8];
+  drawShadow(sx,sy+10,16);
+  fillRect(sx-12,sy-9+bob,24,19,PALETTE.ink);
+  fillRect(sx-10,sy-7+bob,20,15,PALETTE.greyD);
+  fillRect(sx-8,sy-5+bob,16,11,PALETTE.grey);
+  var bp=Math.floor(e.t)%8>=4;
+  fillRect(sx-6,sy-(bp?3:4)+bob,4,bp?3:4,e.flash?PALETTE.leaf:PALETTE.danger);
+  fillRect(sx+3,sy-(bp?3:4)+bob,4,bp?3:4,e.flash?PALETTE.leaf:PALETTE.danger);
+  if(bp){ fillRect(sx-10,sy-8+bob,3,2,PALETTE.wood); fillRect(sx+7,sy-8+bob,3,2,PALETTE.wood); }
+  fillRect(sx-3,sy+6+bob,7,2,PALETTE.wood);
+  fillRect(sx-11,sy-11+bob,4,3,PALETTE.woodD);
+  fillRect(sx+8,sy-11+bob,4,3,PALETTE.woodD);
+}
+function drawEnemies(){
+  for(var i=0;i<enemies.length;i++){
+    var e=enemies[i],sx=Math.round(e.x-camera.x),sy=Math.round(e.y-camera.y);
+    if(e.cfg.id==='boss'){ drawBoss(e); continue; }
+    var off=e.cfg.anim[Math.floor(e.t)%8]*e.phase;
+    if(e.cfg.id==='ghost') off=Math.abs(off);
+    var ph=Math.floor(e.t)%8,id=e.cfg.id;
+    var pair=ENEMY_FRAMES[id];
+    var eg=pair?pair[ph>=4?1:0]:e.cfg.grid;
+    var ox=sx-Math.floor(eg[0].length/2),oy=sy-Math.floor(eg.length/2)+off;
+    shadowForGrid(eg,sx,oy);
+    drawEnemySprite(eg,ox,oy,e.flash>0);
+    var ey=off;
+    if(e.cfg.id==='slime'||e.cfg.id==='armor'){
+      fillRect(sx-4,sy-3+ey,2,2,PALETTE.ink); fillRect(sx+2,sy-3+ey,2,2,PALETTE.ink);
+      fillRect(sx-3,sy-6+ey,2,1,PALETTE.greyL);
+      if(e.cfg.id==='armor'){ fillRect(sx-7,sy-4+ey,2,2,PALETTE.greyL); fillRect(sx+5,sy-4+ey,2,2,PALETTE.greyL); }
+    } else if(e.cfg.id==='bat'||e.cfg.id==='frost'){
+      fillRect(sx-7,sy-4+ey,2,2,PALETTE.gold); fillRect(sx+5,sy-4+ey,2,2,PALETTE.gold);
+      fillRect(sx-2,sy-1+ey,2,1,PALETTE.danger); fillRect(sx+1,sy-1+ey,2,1,PALETTE.danger);
+      if(e.cfg.id==='frost'){ fillRect(sx-9,sy-6+ey,2,2,PALETTE.lakeL); fillRect(sx+7,sy-6+ey,2,2,PALETTE.lakeL); }
+    } else if(e.cfg.id==='skeleton'){
+      fillRect(sx-4,sy-6+ey,2,3,PALETTE.ink); fillRect(sx+2,sy-6+ey,2,3,PALETTE.ink);
+      fillRect(sx-3,sy+3+ey,6,1,PALETTE.ink);
+    } else if(e.cfg.id==='shroom'){
+      fillRect(sx-5,sy-7+ey,2,2,PALETTE.gold); fillRect(sx+3,sy-7+ey,2,2,PALETTE.gold);
+      fillRect(sx-1,sy-7+ey,2,2,PALETTE.gold);
+    } else if(e.cfg.id==='ghost'){
+      fillRect(sx-4,sy-4+ey,2,2,PALETTE.ink); fillRect(sx+2,sy-4+ey,2,2,PALETTE.ink);
+      fillRect(sx-6,sy+1+ey,2,3,PALETTE.lakeL); fillRect(sx+4,sy+1+ey,2,3,PALETTE.lakeL);
+    }
+    if(e.maxHp>4&&e.hp<e.maxHp){
+      var bw=e.r*2;
+      fillRect(sx-bw/2,sy-e.r-4,bw,1,PALETTE.ink);
+      fillRect(sx-bw/2,sy-e.r-4,Math.max(1,Math.round(bw*e.hp/e.maxHp)),1,PALETTE.danger);
+    }
+  }
+}
+function drawObjects(){
+  if(!objects) return;
+  for(var i=0;i<objects.length;i++){
+    var o=objects[i],sx=Math.round(o.x-camera.x),sy=Math.round(o.y-camera.y);
+    var g=OBJECT_GRIDS[o.type];
+    drawGrid(g,sx-4,sy-4+(o.used?1:IDLE[Math.floor(o.t*8)%8]),false,false);
+  }
+}
+function drawItems(){
+  if(!items) return;
+  for(var i=0;i<items.length;i++){
+    var it=items[i],sx=Math.round(it.x-camera.x),sy=Math.round(it.y-camera.y);
+    var g=ITEM_GRIDS[it.type];
+    drawGrid(g,sx-3,sy-4+IDLE[Math.floor(it.t*8)%8],false,false);
+  }
+}
+function drawGems(){
+  for(var i=0;i<gems.length;i++){
+    var g=gems[i],sx=Math.round(g.x-camera.x),sy=Math.round(g.y-camera.y);
+    var sh=GEM_SHINE[(Math.floor(g.t*8)+i)%8];
+    drawGrid(GEM_GRID,sx-4,sy-5+Math.round(sh/2),false,false);
+    if(sh>1) setPx(sx,sy-3,PALETTE.leaf);
+  }
+}
+function drawChests(){
+  for(var i=0;i<chests.length;i++){
+    var c=chests[i],sx=Math.round(c.x-camera.x),sy=Math.round(c.y-camera.y);
+    var bob=c.opened?0:IDLE[Math.floor(c.t*8)%8];
+    drawGrid(CHEST_GRID,sx-6,sy-4+bob,false,false);
+    fillRect(sx-2,sy-7+bob,4,3,PALETTE.gold);
+    if(c.opened){
+      var step=CHEST_OPEN[Math.min(7,Math.floor(c.open*12))];
+      fillRect(sx-6,sy-10-step,12,2,PALETTE.gold);
+      for(var k=0;k<step;k++){
+        setPx(sx-4+k*3,sy-12-step+((k+i)%3),k%2?PALETTE.leaf:PALETTE.gold);
+      }
+    }
+  }
+}
+function drawProjectiles(){
+  for(var i=0;i<projectiles.length;i++){
+    var p=projectiles[i],sx=Math.round(p.x-camera.x),sy=Math.round(p.y-camera.y);
+    for(var t=0;t<p.trail.length;t++){
+      var tr=p.trail[t];
+      setPx(Math.round(tr.x-camera.x),Math.round(tr.y-camera.y),
+        p.type==='fire'?PALETTE.woodL:PALETTE.lakeL);
+    }
+    if(p.type==='knife') drawGrid(KNIFE_GRID,sx-3,sy-2,p.vx<0,false);
+    else if(p.type==='poison') drawGrid(POISON_GRID,sx-4,sy-4,false,false);
+    else if(p.type==='ice') drawGrid(ICE_GRID,sx-3,sy-3,false,false);
+    else if(p.type==='fire'){
+      var f=animFrame%4;
+      for(var y=0;y<FIRE_GRID.length;y++) for(var x=0;x<FIRE_GRID[y].length;x++){
+        var ch=FIRE_GRID[y][x];
+        if(ch==='.') continue;
+        var cc=f===0?GLYPH[ch]:f===1?(ch==='Y'?PALETTE.gold:ch==='W'?PALETTE.woodL:PALETTE.leaf):
+          f===2?(ch==='Y'?PALETTE.leaf:ch==='W'?PALETTE.gold:PALETTE.woodL):
+          (ch==='Y'?PALETTE.woodL:ch==='W'?PALETTE.gold:PALETTE.leaf);
+        setPx(sx-4+x,sy-4+y,cc);
+      }
+    }
+  }
+}
+function drawEffects(){
+  for(var i=0;i<effects.length;i++){
+    var ef=effects[i],sx=Math.round(ef.x-camera.x),sy=Math.round(ef.y-camera.y);
+    if(ef.type==='arc'){
+      var alpha=ef.life/ef.max;
+      var rr=Math.round(ef.r*(1.15-alpha*0.15));
+      for(var a=-1.2;a<=1.2;a+=0.12){
+        var x=sx+Math.cos(a+(ef.facing>0?0:Math.PI))*rr;
+        var y=sy+Math.sin(a)*rr;
+        setPx(x,y,alpha>0.5?PALETTE.leaf:PALETTE.gold);
+      }
+      drawGrid(ARC_GRID,sx+(ef.facing>0?-8:-8),sy-5,ef.facing<0,false);
+    } else if(ef.type==='thunder'){
+      var x0=sx,y0=sy-20;
+      for(var y=y0;y<sy;y++) setPx(sx+Math.round((y-y0)*0.35)+(y%3===0?1:0),y,PALETTE.lakeL);
+      drawGrid(BOLT_GRID,sx-2,sy-4,false,false);
+      for(var k=0;k<4;k++) setPx(sx+k*3-4,sy+2+(k%2),PALETTE.gold);
+    } else if(ef.type==='meteor'){
+      var prog=1-ef.life/ef.max;
+      drawGrid(METEOR_GRID,sx-3,sy-52+Math.round(prog*48),false,false);
+      fillDisc(sx,sy,Math.max(2,Math.round(ef.r*prog)),PALETTE.gold);
+    } else if(ef.type==='aura'){
+      for(var j=0;j<ef.count;j++){
+        var ang=j/ef.count*Math.PI*2+animFrame*0.3;
+        var ox=sx+Math.cos(ang)*ef.r,oy=sy+Math.sin(ang)*ef.r;
+        drawGrid(ORB_GRID,Math.round(ox-3),Math.round(oy-3),false,false);
+      }
+    }
+  }
+}
+function drawParticles(){
+  for(var i=0;i<particles.length;i++){
+    var p=particles[i];
+    setPx(Math.round(p.x-camera.x),Math.round(p.y-camera.y),p.c);
+  }
+  for(var i=0;i<floaters.length;i++){
+    var f=floaters[i];
+    drawText(f.text,Math.round(f.x-camera.x)-4,Math.round(f.y-camera.y),f.c);
+  }
+}
+function drawForeground(){
+  for(var i=0;i<15;i++){
+    var gx=((i*53-frameCount*0.35-camera.x*0.7)%340+340)%340-10;
+    var gy=H-5+(i%3);
+    fillRect(Math.round(gx),gy,1,3,PALETTE.mossD);
+    setPx(Math.round(gx)+1,gy+1,PALETTE.mossL);
+  }
+}
+function drawLight(night){
+  var px0=Math.round(player.x-camera.x),py0=Math.round(player.y-camera.y-3);
+  if(!night) return;
+  if(!lightCv){
+    lightCv=document.createElement('canvas');
+    lightCv.width=W;lightCv.height=H;
+    lctx=lightCv.getContext('2d');
+  }
+  lctx.globalCompositeOperation='source-over';
+  lctx.fillStyle='rgba(16,18,30,0.74)';
+  lctx.fillRect(0,0,W,H);
+  lctx.globalCompositeOperation='destination-out';
+  var pulse=1+0.05*Math.sin(frameCount*0.07);
+  var layers=[[80,0.08],[70,0.12],[60,0.18],[50,0.26],[40,0.38],[30,0.55],[20,0.78],[11,0.94]];
+  for(var i=0;i<layers.length;i++){
+    lctx.fillStyle='rgba(0,0,0,'+layers[i][1].toFixed(2)+')';
+    lctx.beginPath();lctx.arc(px0,py0,layers[i][0]*pulse,0,Math.PI*2);lctx.fill();
+  }
+  lctx.globalCompositeOperation='source-over';
+  ctx.drawImage(lightCv,0,0);
+  ctx.globalCompositeOperation='lighter';
+  ctx.fillStyle='rgba(232,184,75,0.05)';
+  ctx.beginPath();ctx.arc(px0,py0,24*pulse,0,Math.PI*2);ctx.fill();
+  ctx.globalCompositeOperation='source-over';
+}
+function panel(x,y,w,h){
+  fillRect(x,y,w,h,PALETTE.ink);
+  fillRect(x+1,y+1,w-2,h-2,PALETTE.shadow);
+  fillRect(x+1,y+1,w-2,1,PALETTE.greyD);
+  fillRect(x+1,y+h-2,w-2,1,PALETTE.greyD);
+  setPx(x+1,y+1,PALETTE.greyL);setPx(x+w-2,y+1,PALETTE.greyL);
+}
+var FONT={
+  '0':['111','101','101','101','111'],'1':['010','110','010','010','111'],
+  '2':['111','001','111','100','111'],'3':['111','001','111','001','111'],
+  '4':['101','101','111','001','001'],'5':['111','100','111','001','111'],
+  '6':['111','100','111','101','111'],'7':['111','001','010','010','010'],
+  '8':['111','101','111','101','111'],'9':['111','101','111','001','111'],
+  'A':['111','101','111','101','101'],'B':['110','101','110','101','110'],
+  'C':['111','100','100','100','111'],'D':['110','101','101','101','110'],
+  'E':['111','100','110','100','111'],'F':['111','100','110','100','100'],
+  'G':['111','100','101','101','111'],'H':['101','101','111','101','101'],
+  'I':['111','010','010','010','111'],'J':['001','001','001','101','111'],
+  'K':['101','101','110','101','101'],'L':['100','100','100','100','111'],
+  'M':['101','111','111','101','101'],'N':['101','111','111','111','101'],
+  'O':['111','101','101','101','111'],'P':['111','101','111','100','100'],
+  'Q':['111','101','101','111','001'],'R':['111','101','110','101','101'],
+  'S':['111','100','111','001','111'],'T':['111','010','010','010','010'],
+  'U':['101','101','101','101','111'],'V':['101','101','101','101','010'],
+  'W':['101','101','111','111','101'],'X':['101','101','010','101','101'],
+  'Y':['101','101','010','010','010'],'Z':['111','001','010','100','111'],
+  ' ':['000','000','000','000','000'],':':['000','010','000','010','000'],
+  '/':['001','001','010','100','100'],'+':['000','010','111','010','000'],
+  '-':['000','000','111','000','000'],'.':['000','000','000','000','010']
+};
+function drawText(str,x,y,color){
+  str=String(str).toUpperCase();
+  for(var i=0;i<str.length;i++){
+    var g=FONT[str[i]]||FONT[' '];
+    for(var r=0;r<5;r++) for(var c=0;c<3;c++) if(g[r][c]==='1') setPx(x+i*4+c,y+r,color);
+  }
+}
+function drawTextS(str,x,y,c){ drawText(str,x+1,y+1,PALETTE.ink);drawText(str,x,y,c); }
+var WEAPON_ABBR={arc:'ARC',knife:'KNF',fire:'FIR',thunder:'THD',aura:'AUR',poison:'PSN',ice:'ICE',meteor:'MET'};
+function drawHUD(season,night){
+  panel(4,4,82,15);
+  for(var i=0;i<player.maxHp;i++){
+    var hx=8+i*9,hy=8;
+    if(i<player.hp){
+      fillRect(hx,hy+1,2,2,PALETTE.danger);fillRect(hx+3,hy+1,2,2,PALETTE.danger);
+      fillRect(hx,hy+3,5,2,PALETTE.danger);fillRect(hx+1,hy+5,3,1,PALETTE.danger);
+    } else fillRect(hx,hy+1,5,5,PALETTE.greyD);
+  }
+  panel(90,4,88,15);
+  fillRect(96,8,76,4,PALETTE.ink);
+  fillRect(97,9,Math.max(1,Math.round(74*player.xp/player.xpNext)),2,PALETTE.lakeL);
+  drawTextS('LV'+player.level,96,14,PALETTE.leaf);
+  panel(182,4,64,15);
+  drawTextS(SEASONS[season].slice(0,3),186,8,night?PALETTE.lakeL:PALETTE.gold);
+  drawTextS(night?'NIGHT':'DAY',186,14,night?PALETTE.greyL:PALETTE.woodL);
+  panel(250,4,66,15);
+  var remain=Math.max(0,Math.ceil(192-gameTime));
+  drawTextS(String(Math.floor(remain/60))+':'+String(remain%60).padStart(2,'0'),254,8,PALETTE.leaf);
+  drawTextS('K'+kills,254,14,PALETTE.greyL);
+  var wi=0;
+  WEAPONS.forEach(function(w){
+    var lv=weaponLevel(w.id);
+    if(!lv) return;
+    var x=4+wi*40,y=160;
+    panel(x,y,38,16);
+    var grid=ICON_GRIDS[w.id];
+    for(var r=0;r<grid.length;r++) for(var c=0;c<grid[r].length;c++){
+      var ch=grid[r][c];
+      if(ch!=='.') fillRect(x+3+c*2,y+3+r*2,2,2,GLYPH[ch]||PALETTE.greyL);
+    }
+    drawText(WEAPON_ABBR[w.id]||w.name.slice(0,3),x+17,y+3,PALETTE.greyL);
+    drawText('L'+lv,x+17,y+9,PALETTE.gold);
+    wi++;
+  });
+  if(player.dashCd>0){
+    fillRect(176,22,40,2,PALETTE.ink);
+    fillRect(177,23,Math.round(38*(1-player.dashCd/1.6)),1,PALETTE.lakeL);
+  }
+  if(bossSpawned){
+    var boss=enemies.filter(function(e){return e.cfg.id==='boss';})[0];
+    if(boss){
+      fillRect(104,170,112,4,PALETTE.ink);
+      fillRect(105,171,Math.round(110*boss.hp/boss.maxHp),2,PALETTE.danger);
+      drawTextS('GARGOYLE',138,160,PALETTE.danger);
+    }
+  }
+}
+function drawUpgradeUI(){
+  fillRect(0,0,W,H,'rgba(16,18,30,0.84)');
+  panel(14,14,W-28,H-28);
+  drawTextS('LEVEL UP',112,24,PALETTE.gold);
+  drawTextS('CHOOSE ONE',118,36,PALETTE.greyL);
+  for(var i=0;i<3;i++){
+    var c=upgradeCards[i],x=20+i*96,y=52,w=88,h=104;
+    if(!c) continue;
+    panel(x,y,w,h);
+    fillRect(x+1,y+1,w-2,2,c.kind==='weapon'?PALETTE.gold:PALETTE.lakeL);
+    var g=ICON_GRIDS[c.id]||ICON_GRIDS.luck;
+    var ox=x+Math.floor((w-g[0].length*4)/2),oy=y+14;
+    for(var r=0;r<g.length;r++) for(var col=0;col<g[r].length;col++){
+      if(g[r][col]!=='.') fillRect(ox+col*4,oy+r*4,3,3,GLYPH[g[r][col]]||PALETTE.leaf);
+    }
+    drawTextS(c.name,x+44-String(c.name).length*2,y+46,c.kind==='weapon'?PALETTE.gold:PALETTE.lakeL);
+    drawTextS(c.desc,x+44-String(c.desc).length*2,y+58,PALETTE.greyL);
+    for(var p=0;p<5;p++) fillRect(x+22+p*10,y+78,7,2,p<c.level?PALETTE.leaf:PALETTE.greyD);
+    drawTextS('PRESS '+(i+1),x+30,y+88,PALETTE.grey);
+  }
+}
+function drawLab(){
+  fillRect(0,0,W,H,PALETTE.ink);
+  drawText('ART LAB / PALETTE',8,8,PALETTE.gold);
+  var keys=Object.keys(PALETTE);
+  for(var i=0;i<keys.length;i++){
+    var x=8+(i%9)*20,y=20+Math.floor(i/9)*18;
+    fillRect(x,y,16,12,PALETTE[keys[i]]);
+    drawText(keys[i].slice(0,3),x,y+13,PALETTE.greyL);
+  }
+  drawText('SPRITE SHEETS',8,70,PALETTE.greyL);
+  var grids=[HERO_BODY,SLIME_GRID,BAT_GRID,SKELETON_GRID,SHROOM_GRID,GHOST_GRID];
+  for(var i=0;i<grids.length;i++){
+    var gx=8+i*54;
+    fillRect(gx-1,81,grids[i][0].length+2,grids[i].length+2,PALETTE.shadow);
+    drawGrid(grids[i],gx,82,false,false);
+  }
+  var fr=labFrame%8;
+  drawHero(30,124,'run',fr,false);
+  drawText('HERO + HAIR FRAME '+(fr+1),8,150,PALETTE.leaf);
+  var wgrids=[ARC_GRID,KNIFE_GRID,FIRE_GRID,BOLT_GRID,ORB_GRID,POISON_GRID,ICE_GRID,METEOR_GRID];
+  for(var f=0;f<8;f++){
+    var bx=6+f*39;
+    panel(bx,110,36,30);
+    drawGrid(wgrids[f],bx+14,116,false,false);
+    drawText(String(f+1),bx+16,134,PALETTE.greyL);
+  }
+  drawText('SEASONS 4 / DAYNIGHT 36S / SEED '+seedValue,8,162,PALETTE.lakeL);
+  drawText('G RETURN / 1-8 FRAME',8,172,PALETTE.grey);
+  panel(212,158,100,16);
+  drawTextS('RETURN',238,163,PALETTE.gold);
+}
+function drawEndScreen(){
+  fillRect(0,0,W,H,'rgba(16,18,30,0.88)');
+  panel(30,26,W-60,H-52);
+  drawTextS(win?'DAWN':'LANTERN OUT',64,46,win?PALETTE.gold:PALETTE.danger);
+  drawTextS('SURVIVED '+Math.floor(gameTime)+'S',62,70,PALETTE.leaf);
+  drawTextS('KILLS '+kills+'   LEVEL '+player.level,62,86,PALETTE.greyL);
+  drawTextS('SEASON '+SEASONS[Math.floor(gameTime/48)%4]+'  WAVE '+(bossSpawned?'BOSS':'NORMAL'),62,102,PALETTE.lakeL);
+  var ws=WEAPONS.filter(function(w){return weaponLevel(w.id)>0;}).map(function(w){return w.name+':'+weaponLevel(w.id);}).join(' ');
+  drawTextS(ws.slice(0,34),62,120,PALETTE.gold);
+  fillRect(40,150,110,16,PALETTE.mossD);
+  fillRect(42,152,106,12,PALETTE.ink);
+  drawTextS('NEXT RUN',62,154,PALETTE.gold);
+  fillRect(170,150,110,16,PALETTE.mossD);
+  fillRect(172,152,106,12,PALETTE.ink);
+  drawTextS('MAIN MENU',188,154,PALETTE.lakeL);
+}
+function render(){
+  if(labMode){ drawLab(); return; }
+  var season=Math.floor(gameTime/48)%4;
+  var night=(gameTime%36)>20;
+  ctx.save();
+  if(shake>0.15&&!reduceMotion) ctx.translate(Math.round(jr(shake)),Math.round(jr(shake)));
+  drawWorld(season,night);
+  drawObjects();
+  drawItems();
+  drawGems();
+  drawChests();
+  drawEnemies();
+  shadowForGrid(HERO_BODY,Math.round(player.x-camera.x),Math.round(player.y-camera.y)-10);
+  drawProjectiles();
+  drawEffects();
+  if(!over&&!win) drawHero(Math.round(player.x-camera.x),Math.round(player.y-camera.y),
+    player.hurtT>0?'hurt':(keys.up||keys.down||keys.left||keys.right?'run':'idle'),
+    animFrame,flash>0||player.hurtT>0);
+  drawParticles();
+  drawForeground();
+  ctx.restore();
+  drawLight(night);
+  fillRect(0,0,W,H,SEASON_TINT[season]);
+  fillRect(0,0,W,2,'rgba(16,18,30,0.18)');
+  fillRect(0,H-2,W,2,'rgba(16,18,30,0.18)');
+  drawHUD(season,night);
+  if(flash>0&&!reduceMotion) fillRect(0,0,W,H,'rgba(232,184,75,0.16)');
+  if(levelUp) drawUpgradeUI();
+  if(over||win) drawEndScreen();
+  if(paused) drawTextS('PAUSED',140,90,PALETTE.gold);
+}
+
+/* ===== 15. 主循环 ===== */
+function resize(){
+  var s=Math.max(1,Math.min(Math.floor(window.innerWidth/W),Math.floor(window.innerHeight/H),12));
+  renderScale=s;
+  cv.style.width=(W*s)+'px';cv.style.height=(H*s)+'px';
+}
+window.addEventListener('resize',resize);
+resize();
+buildWorld(seedValue);
+player=makePlayer();
+enemies=[];gems=[];chests=[];projectiles=[];effects=[];particles=[];floaters=[];items=[];objects=[];
+
+function loop(ts){
+  var dt=Math.min(0.05,(ts-lastTime)/1000||0);
+  lastTime=ts;acc+=dt;
+  while(acc>=1/60){ update(1/60);acc-=1/60; }
+  render();
+  if((over||win)&&!endShown) showEnd(win?'win':'over');
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.addEventListener('keydown',function(e){
+  if(labMode&&/^Digit[1-8]$/.test(e.code)) labFrame=Number(e.code.slice(5))-1;
+});
+window.__GAME__={PALETTE:PALETTE,RAMP:RAMP,AUDIO_CFG:AUDIO_CFG,
+  SWING:SWING,BOB:BOB,CAPE:CAPE,IDLE:IDLE,ATTACK:ATTACK,SLIME:SLIME,
+  ENEMY_TYPES:ENEMY_TYPES,WEAPONS:WEAPONS,PASSIVES:PASSIVES,SEASONS:SEASONS,
+  seed:function(){return seedValue;},start:startGame,
+  state:function(){return {playing:playing,over:over,win:win,level:player?player.level:0,
+    hp:player?player.hp:0,enemies:enemies?enemies.length:0,time:Math.round(gameTime),
+    gems:gems?gems.length:0,chests:chests?chests.length:0,projectiles:projectiles?projectiles.length:0,
+    effects:effects?effects.length:0,kills:kills,season:Math.floor(gameTime/48)%4,
+    night:(gameTime%36)>20,boss:bossSpawned,levelUp:levelUp,cards:upgradeCards.length,
+    weapons:player?Object.keys(player.weapons).length:0,
+    x:player?Math.round(player.x):0,y:player?Math.round(player.y):0,
+    items:items?items.length:0,objects:objects?objects.length:0,scale:renderScale,tile:TILE,
+    paused:paused,lab:labMode,hitstop:hitstop,acc:acc,dtLast:lastTime};},
+  pick:function(i){ pickCard(i); },
+  input:function(k,v){ keys[k]=v; },
+  god:function(v){ debugGod=!!v; },
+  spawn:function(id,dx,dy){ spawnEnemy(id,player.x+dx,player.y+dy); },
+  end:function(w){ win=!!w; over=!win; playing=false; showEnd(win?'win':'over'); },
+  lab:function(){ toggleLab(); }};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+{
+  "GOOD": {
+    "name": "规范稿",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 1,
+      "outline_gaps": 0,
+      "buried_outline_px": 8,
+      "accent_ratio": 0.0049,
+      "tiny_component_px": 0,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 65.9,
+      "asymmetry": 0.0533,
+      "palette_purity_px": 0,
+      "role_px": 1219,
+      "outline_px": 221
+    },
+    "failed_checks": []
+  },
+  "aa": {
+    "name": "抗锯齿 / 中间色",
+    "desc": "边缘冒出灰紫中间色，放大后发糊",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 1,
+      "outline_gaps": 0,
+      "buried_outline_px": 4,
+      "accent_ratio": 0.0049,
+      "tiny_component_px": 0,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 79.9,
+      "asymmetry": 0.0533,
+      "palette_purity_px": 217,
+      "role_px": 1219,
+      "outline_px": 4
+    },
+    "failed_checks": [
+      "palette_purity_px"
+    ]
+  },
+  "inner_lines": {
+    "name": "内部也描线",
+    "desc": "每个色块都描黑框，接缝被切碎",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 1,
+      "outline_gaps": 0,
+      "buried_outline_px": 43,
+      "accent_ratio": 0.0,
+      "tiny_component_px": 0,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 29.2,
+      "asymmetry": 0.0533,
+      "palette_purity_px": 406,
+      "role_px": 1219,
+      "outline_px": 627
+    },
+    "failed_checks": [
+      "buried_outline_px",
+      "contrast_bg",
+      "palette_purity_px"
+    ]
+  },
+  "symmetric": {
+    "name": "完全对称立正",
+    "desc": "肩平腿齐、去掉锚点，重心 50/50",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 1,
+      "outline_gaps": 0,
+      "buried_outline_px": 16,
+      "accent_ratio": 0.0035,
+      "tiny_component_px": 0,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 67.3,
+      "asymmetry": 0.0035,
+      "palette_purity_px": 0,
+      "role_px": 1150,
+      "outline_px": 214
+    },
+    "failed_checks": [
+      "buried_outline_px",
+      "asymmetry"
+    ]
+  },
+  "accent_overload": {
+    "name": "点睛色滥用",
+    "desc": "主衣整块换成金色，高饱和 >30%",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 1,
+      "outline_gaps": 0,
+      "buried_outline_px": 8,
+      "accent_ratio": 0.292,
+      "tiny_component_px": 0,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 94.5,
+      "asymmetry": 0.0533,
+      "palette_purity_px": 0,
+      "role_px": 1219,
+      "outline_px": 221
+    },
+    "failed_checks": [
+      "accent_ratio"
+    ]
+  },
+  "face_clutter": {
+    "name": "五官塞满",
+    "desc": "眉眼鼻嘴挤在 6px 内，连成折线",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 1,
+      "outline_gaps": 0,
+      "buried_outline_px": 13,
+      "accent_ratio": 0.0049,
+      "tiny_component_px": 0,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 64.5,
+      "asymmetry": 0.0533,
+      "palette_purity_px": 0,
+      "role_px": 1219,
+      "outline_px": 226
+    },
+    "failed_checks": [
+      "buried_outline_px"
+    ]
+  },
+  "isolated": {
+    "name": "孤立单像素",
+    "desc": "1px 碎点散布，缩小时变成噪点",
+    "metrics": {
+      "head_body_ratio": 0.212,
+      "silhouette_components": 5,
+      "outline_gaps": 0,
+      "buried_outline_px": 10,
+      "accent_ratio": 0.0048,
+      "tiny_component_px": 20,
+      "ramp_luma_step": 34.1,
+      "contrast_bg": 65.4,
+      "asymmetry": 0.0521,
+      "palette_purity_px": 0,
+      "role_px": 1247,
+      "outline_px": 243
+    },
+    "failed_checks": [
+      "silhouette_components",
+      "tiny_component_px"
+    ]
+  }
+}

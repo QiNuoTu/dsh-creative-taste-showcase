@@ -1,0 +1,31 @@
+{
+  "seed": 42,
+  "bpm": 110,
+  "bars": 8,
+  "beats_per_bar": 4,
+  "duration_s": 17.455,
+  "sample_rate": 22050,
+  "stems": [
+    "bass",
+    "pad",
+    "bell",
+    "noise-bed"
+  ],
+  "chord_cycle": [
+    "Am",
+    "F",
+    "C",
+    "G"
+  ],
+  "crossfade_ms": 180,
+  "timing_jitter_ms": 8,
+  "reverb_tails_ms": [
+    60,
+    97,
+    139
+  ],
+  "loudness_target_lufs": -16,
+  "true_peak_limit_dbtp": -1,
+  "random_source": "numpy.default_rng(42)",
+  "forbidden": "Math.random()"
+}

@@ -1,0 +1,102 @@
+{
+  "frames": 8,
+  "per_pair": [
+    {
+      "changed_px": 88,
+      "raw_changed_px": 233,
+      "change_ratio": 0.2514,
+      "raw_change_ratio": 0.6657,
+      "core_changed_px": 0,
+      "pair": "0->1",
+      "global_shift_px": 1
+    },
+    {
+      "changed_px": 83,
+      "raw_changed_px": 83,
+      "change_ratio": 0.2358,
+      "raw_change_ratio": 0.2358,
+      "core_changed_px": 0,
+      "pair": "1->2",
+      "global_shift_px": 0
+    },
+    {
+      "changed_px": 107,
+      "raw_changed_px": 245,
+      "change_ratio": 0.3048,
+      "raw_change_ratio": 0.698,
+      "core_changed_px": 0,
+      "pair": "2->3",
+      "global_shift_px": 1
+    },
+    {
+      "changed_px": 106,
+      "raw_changed_px": 106,
+      "change_ratio": 0.3081,
+      "raw_change_ratio": 0.3081,
+      "core_changed_px": 0,
+      "pair": "3->4",
+      "global_shift_px": 0
+    },
+    {
+      "changed_px": 68,
+      "raw_changed_px": 202,
+      "change_ratio": 0.203,
+      "raw_change_ratio": 0.603,
+      "core_changed_px": 0,
+      "pair": "4->5",
+      "global_shift_px": 1
+    },
+    {
+      "changed_px": 71,
+      "raw_changed_px": 71,
+      "change_ratio": 0.2178,
+      "raw_change_ratio": 0.2178,
+      "core_changed_px": 0,
+      "pair": "5->6",
+      "global_shift_px": 0
+    },
+    {
+      "changed_px": 61,
+      "raw_changed_px": 194,
+      "change_ratio": 0.1784,
+      "raw_change_ratio": 0.5673,
+      "core_changed_px": 0,
+      "pair": "6->7",
+      "global_shift_px": 1
+    },
+    {
+      "changed_px": 76,
+      "raw_changed_px": 76,
+      "change_ratio": 0.2255,
+      "raw_change_ratio": 0.2255,
+      "core_changed_px": 0,
+      "pair": "7->0",
+      "global_shift_px": 0
+    }
+  ],
+  "avg_change_ratio": 0.2406,
+  "max_change_ratio": 0.3081,
+  "min_change_ratio": 0.1784,
+  "closure_ratio": 0.2255,
+  "core_total_changed": 0,
+  "flicker_core": 0,
+  "volume_min": 326,
+  "volume_max": 352,
+  "volume_variation": 0.076,
+  "verdict": {
+    "pass": true,
+    "rules": [
+      "静止核心区零闪动（按整体抬升对齐后）",
+      "角色体积波动 < 8%（32x32 下阶梯斜线固有面积抖动）",
+      "对齐后相邻帧变化率最大/最小 < 2.0（保留 easing 疏密）",
+      "闭合帧变化率落在 [0.6×均值, 1.35×普通帧最大值] 区间",
+      "整体 1px 抬升单独记为 global_shift_px，不计入不连贯"
+    ]
+  },
+  "global_shift_pairs": [
+    "0->1",
+    "2->3",
+    "4->5",
+    "6->7"
+  ]
+}
