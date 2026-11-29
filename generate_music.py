@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = Path('E:/dsh/插件/creative-taste-showcase/demos')
+OUT = Path(__file__).resolve().parent / 'demos'
 OUT.mkdir(parents=True, exist_ok=True)
 
 SR = 22050

@@ -19,7 +19,7 @@
 
 ## ▶ Play online
 
-[**Play Lantern Survivor**](https://qinuotu.github.io/pixel-creative-taste-suite/game/lantern-warden.html) · [GitHub Pages home](https://qinuotu.github.io/pixel-creative-taste-suite/)
+[**Play Lantern Survivor**](https://qinuotu.github.io/dsh-pixel-creative-taste-suite/game/lantern-warden.html) · [GitHub Pages home](https://qinuotu.github.io/dsh-pixel-creative-taste-suite/)
 
 <div align="center">
   <img src="screenshots/02-gameplay.png" alt="Lantern Survivor gameplay" width="860">
@@ -149,7 +149,7 @@ Four rules run through every showcase:
 Paste this single line into the DSH plugin install field:
 
 ```text
-github:QiNuoTu/pixel-creative-taste-suite
+github:QiNuoTu/dsh-pixel-creative-taste-suite
 ```
 
 The repository root is **one** installable bundle. Settings live on the included component's row page, following the `dsh-ops` pattern: six component cards with their own toggles and parameters, saved back to that row. No second package is needed.

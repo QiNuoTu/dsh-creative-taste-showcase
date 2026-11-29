@@ -1,20 +1,19 @@
 {
-  "name": "@qinuotu/pixel-creative-taste-suite",
+  "name": "dsh-creative-taste-showcase",
   "version": "2.0.0",
   "description": "Six switchable DSH taste skills in one bundle with a single settings panel and six child tabs.",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
   "keywords": ["ai-agents", "cordis", "dsh", "dsh-plugin", "pixel-art", "game-dev", "procedural-audio"],
-  "homepage": "https://qinuotu.github.io/pixel-creative-taste-suite/",
+  "homepage": "https://qinuotu.github.io/dsh-pixel-creative-taste-suite/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/QiNuoTu/pixel-creative-taste-suite.git"
+    "url": "git+https://github.com/QiNuoTu/dsh-pixel-creative-taste-suite.git"
   },
   "exports": {
     ".": "./lib/index.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.png",
     "./client": "./client/index.js",
     "./package.json": "./package.json"
@@ -38,7 +37,7 @@
     "make_icon.py"
   ],
   "scripts": {
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs && node scripts/test-client-wiring.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.19.0"

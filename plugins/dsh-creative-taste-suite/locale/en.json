@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "Game and pixel taste suite",
-    "description": "Six independent components: game art direction, hand-drawn pixel art, pixel characters, pixel frame animation, 16-bit RPG assets and procedural audio. Each is its own switchable row on the Plugins page with a dedicated settings page; the values are injected into that component's skill.",
-    "detail": "docs/DETAIL.md"
-  }
-}

@@ -8,7 +8,7 @@ import { COMPONENTS } from '../plugins/dsh-creative-taste-suite/lib/specs.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-assert.equal(pkg.name, '@qinuotu/pixel-creative-taste-suite');
+assert.equal(pkg.name, 'dsh-creative-taste-showcase');
 assert.equal(pkg.version, '2.0.0');
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
 assert.deepEqual(pkg.dsh.client, { platform: 'web', immediately: true });
@@ -19,10 +19,16 @@ assert.match(patch, new RegExp(`name: '${pkg.name}'`));
 
 const client = readFileSync(join(ROOT, 'client', 'index.js'), 'utf8');
 assert.match(client, /plugins\.row\.config/);
-assert.match(client, /ROW \+ '#' \+ ROW/);
+assert.match(client, /PACKAGE \+ '#' \+ ROW/);
 assert.match(client, /form\.mutate/);
 assert.doesNotMatch(client, /plugins\.bundle\.config/);
-assert.doesNotMatch(client, /configForms/);
+assert.match(client, /configForms/);
+assert.match(client, /whileServed/);
+assert.match(client, /formRef: scopeHolder/);
+assert.match(client, /settingsScope/);
+assert.match(client, /form\.subscribe/);
+assert.match(client, /form\.mutate/);
+assert.doesNotMatch(client, /exports\.inject = \[[^\]]*configForms/);
 
 const read = (v) => (v && typeof v.get === 'function' ? v.get() : v);
 const defaults = typeof Config === 'function' ? Config({}) : {};

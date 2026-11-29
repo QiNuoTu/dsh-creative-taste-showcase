@@ -1,13 +1,39 @@
 /* Browser half shaped after dsh-ops: one row, plugins.row.config, nested Config, form.mutate. */
 window.__ModuleLoader__.load({
-  id: '@qinuotu/pixel-creative-taste-suite',
+  id: 'dsh-creative-taste-showcase',
   factory: function (require) {
     var module = { exports: {} };
     var exports = module.exports;
     var React = require('react');
 
+    var PACKAGE = 'dsh-creative-taste-showcase';
     var NS = 'creativeTasteSuite';
     var ROW = 'creative-taste-suite';
+
+    // The host hands row configs to client slots through configForms scopes.
+    // A scope exposes getSnapshot/subscribe/mutate; the old props.form path was
+    // never supplied by the Plugins page, so the settings panel never opened.
+    function snapshot(form) {
+      return form && typeof form.getSnapshot === 'function' ? form.getSnapshot() : undefined;
+    }
+
+    // configForms may arrive after the slot is registered (or under a different
+    // entry id), so the slot injects this stable holder instead of a snapshot.
+    var scopeHolder = { current: undefined, listeners: [] };
+    function setScope(scope) {
+      scopeHolder.current = scope;
+      scopeHolder.listeners.slice().forEach(function (fn) { fn(); });
+    }
+    function useScope() {
+      var s = React.useState(scopeHolder.current);
+      React.useEffect(function () {
+        scopeHolder.listeners.push(s[1]);
+        return function () {
+          scopeHolder.listeners = scopeHolder.listeners.filter(function (fn) { return fn !== s[1]; });
+        };
+      }, []);
+      return s[0];
+    }
 
     var COMPONENTS = [
       { id: 'game-dev-taste', title: { zh: '游戏开发审美', en: 'Game art' }, fields: [
@@ -49,6 +75,7 @@ window.__ModuleLoader__.load({
       summary: '六个审美组件的开关与参数，保存在本组件配置中',
       save: '保存', saving: '保存中…', saved: '已保存', rejected: '保存被拒绝', reset: '重置',
       unavailable: '配置尚未就绪', loading: '正在读取配置', invalid: '输入无效',
+      noScope: '配置服务未连接（请刷新插件页或重启 DSH）',
       enabled: '启用', hint: '每个卡片对应一个技能；关闭开关只停用该技能。',
       styleFamily: '强制风格家族', paletteLimit: '色板上限（色）', goldenSample: '黄金样本路径',
       gridSize: '基准网格（px）', zoomLevels: '允许的整数放大倍率', canvasWidth: '画布宽（px）',
@@ -64,6 +91,7 @@ window.__ModuleLoader__.load({
       summary: 'Toggles and parameters for the six taste components, stored in this row',
       save: 'Save', saving: 'Saving...', saved: 'Saved', rejected: 'Save rejected', reset: 'Reset',
       unavailable: 'Configuration is unavailable', loading: 'Loading configuration', invalid: 'Invalid value',
+      noScope: 'Settings service not connected (refresh the Plugins page or restart DSH)',
       enabled: 'Enabled', hint: 'Each card is one skill; the switch disables only that skill.',
       styleFamily: 'Forced style family', paletteLimit: 'Palette limit', goldenSample: 'Golden sample path',
       gridSize: 'Base grid (px)', zoomLevels: 'Integer zoom levels', canvasWidth: 'Canvas width (px)',
@@ -83,6 +111,7 @@ window.__ModuleLoader__.load({
         out[comp.id] = {};
         comp.fields.forEach(function (field) {
           var value = section[field.key];
+          if (value && typeof value.get === 'function') value = value.get();
           out[comp.id][field.key] = value === undefined ? field.default : value;
         });
       });
@@ -90,27 +119,33 @@ window.__ModuleLoader__.load({
     }
 
     function useEditor(form, t) {
-      var d = React.useState(function () { return read(form?.state?.value ?? {}); });
+      var snap = snapshot(form);
+      var refreshState = React.useReducer(function (n) { return n + 1; }, 0);
+      React.useEffect(function () {
+        if (!form || typeof form.subscribe !== 'function') return;
+        return form.subscribe(refreshState[1]);
+      }, [form]);
+      var d = React.useState(function () { return read(snap?.value ?? {}); });
       var draft = d[0], setDraft = d[1];
-      var b = React.useState(function () { return form?.state?.value ?? {}; });
+      var b = React.useState(function () { return snap?.value ?? {}; });
       var baseline = b[0], setBaseline = b[1];
-      var r = React.useState(form?.state?.revision);
+      var r = React.useState(snap?.revision);
       var revision = r[0], setRevision = r[1];
       var dirtyState = React.useState(false), dirty = dirtyState[0], setDirty = dirtyState[1];
       var busyState = React.useState(false), busy = busyState[0], setBusy = busyState[1];
       var noticeState = React.useState(''), notice = noticeState[0], setNotice = noticeState[1];
-      var ready = form?.state?.status === 'ready' && form.state.writable !== false;
+      var ready = snap?.status === 'ready' && snap?.writable !== false;
       React.useEffect(function () {
         if (!dirty) {
-          setDraft(read(form?.state?.value ?? {}));
-          setBaseline(form?.state?.value ?? {});
-          setRevision(form?.state?.revision);
+          setDraft(read(snap?.value ?? {}));
+          setBaseline(snap?.value ?? {});
+          setRevision(snap?.revision);
         }
-      }, [form?.state?.revision, form?.state?.status, dirty]);
+      }, [snap?.revision, snap?.status, dirty]);
       var edit = function (value) { setDraft(value); setDirty(true); setNotice(''); };
       var reset = function () {
-        setDraft(read(form?.state?.value ?? {})); setBaseline(form?.state?.value ?? {});
-        setRevision(form?.state?.revision); setDirty(false); setNotice('');
+        setDraft(read(snap?.value ?? {})); setBaseline(snap?.value ?? {});
+        setRevision(snap?.revision); setDirty(false); setNotice('');
       };
       var save = async function (ops) {
         if (!form || !ready || busy || revision === undefined) return;
@@ -142,10 +177,15 @@ window.__ModuleLoader__.load({
 
     function Configuration(props) {
       var t = props.t;
-      var form = props.form;
+      var form = props.formRef ? props.formRef.current : undefined;
+      useScope();
       var editor = useEditor(form, t);
       if (props.view === 'summary') return t('summary');
-      if (!editor.ready) return t(form?.state?.status === 'loading' ? 'loading' : 'unavailable');
+      if (!form) return t('noScope');
+      if (!editor.ready) {
+        var st = snapshot(form)?.status;
+        return t(st === 'loading' ? 'loading' : 'unavailable') + ' (' + String(st ?? 'unknown') + ')';
+      }
       var set = function (id, key, value) {
         var next = {};
         COMPONENTS.forEach(function (c) { next[c.id] = Object.assign({}, editor.draft[c.id]); });
@@ -192,6 +232,8 @@ window.__ModuleLoader__.load({
           editor.notice ? React.createElement('span', { role: 'status' }, editor.notice) : null));
     }
 
+    // configForms is a soft injection: listing it as a module-level dependency
+    // would keep this browser half pending on hosts that do not provide it.
     exports.inject = ['slots', 'locale'];
     exports.apply = function (ctx) {
       ctx.effect(function () { return ctx.locale.register(NS, { zh: zh, en: en }); }, 'creative-suite: dictionaries');
@@ -207,10 +249,35 @@ window.__ModuleLoader__.load({
         document.head.append(style);
         return function () { style.remove(); };
       }, 'creative-suite: styles');
-      ctx.slots.inject('plugins.row.config', function* () {
-        yield ctx.slots.register({
-          name: 'plugins.row.config', key: ROW + '#' + ROW, locale: NS,
+      ctx.slots.inject('plugins.row.config', function () {
+        return ctx.slots.register({
+          name: 'plugins.row.config',
+          key: PACKAGE + '#' + ROW,
+          locale: NS,
+          inject: function () { return { formRef: scopeHolder }; },
         }, Configuration);
+      });
+      ctx.inject(['configForms'], function (services) {
+        var forms = services.configForms;
+        var bind = function (served) {
+          var names = [ROW, PACKAGE];
+          if (served && typeof served.has === 'function') names = names.filter(function (n) { return served.has(n); });
+          else if (Array.isArray(served) && served.length) names = names.filter(function (n) { return served.indexOf(n) >= 0; });
+          for (var i = 0; i < names.length; i++) {
+            var scope = forms.get(names[i]);
+            if (scope && typeof scope.getSnapshot === 'function') { setScope(scope); return; }
+          }
+        };
+        if (typeof forms.whileServed === 'function') {
+          ctx.effect(function () { return forms.whileServed([ROW, PACKAGE], bind); }, 'creative-suite: served namespaces');
+        } else {
+          bind();
+        }
+      });
+      ctx.inject(['settingsScope'], function (services) {
+        if (scopeHolder.current) return;
+        var ss = services.settingsScope;
+        if (ss && typeof ss.bind === 'function') setScope(ss.bind({ namespace: ROW }));
       });
     };
     return module.exports;
