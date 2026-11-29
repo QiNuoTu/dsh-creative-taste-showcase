@@ -6,10 +6,10 @@
   "type": "module",
   "main": "./lib/index.js",
   "keywords": ["ai-agents", "cordis", "dsh", "dsh-plugin", "pixel-art", "game-dev", "procedural-audio"],
-  "homepage": "https://qinuotu.github.io/dsh-pixel-creative-taste-suite/",
+  "homepage": "https://qinuotu.github.io/dsh-creative-taste-showcase/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/QiNuoTu/dsh-pixel-creative-taste-suite.git"
+    "url": "git+https://github.com/QiNuoTu/dsh-creative-taste-showcase.git"
   },
   "exports": {
     ".": "./lib/index.js",

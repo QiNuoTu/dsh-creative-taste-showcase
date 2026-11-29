@@ -19,7 +19,7 @@
 
 ## ▶ 在线试玩
 
-[**进入《雾灯守卫 Lantern Survivor》**](https://qinuotu.github.io/dsh-pixel-creative-taste-suite/game/lantern-warden.html) · [GitHub Pages 首页](https://qinuotu.github.io/dsh-pixel-creative-taste-suite/)
+[**进入《雾灯守卫 Lantern Survivor》**](https://qinuotu.github.io/dsh-creative-taste-showcase/game/lantern-warden.html) · [GitHub Pages 首页](https://qinuotu.github.io/dsh-creative-taste-showcase/)
 
 <div align="center">
   <img src="screenshots/02-gameplay.png" alt="雾灯守卫实机战斗" width="860">
@@ -149,7 +149,7 @@
 在 DSH 的插件安装栏粘贴下面这一行即可：
 
 ```text
-github:QiNuoTu/dsh-pixel-creative-taste-suite
+github:QiNuoTu/dsh-creative-taste-showcase
 ```
 
 仓库根目录本身就是**一个**可安装的 bundle。设置挂在「包含的组件」那一行的设置页里，采用与 `dsh-ops` 相同的模式：六个组件卡片、各自的开关与参数，保存写回该行配置；不再需要两个插件包。
